@@ -1,4 +1,4 @@
-import { db } from "@/api/base44Client";
+import { db } from "@/api/dbClient";
 
 import React, { useState } from "react";
 
