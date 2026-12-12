@@ -64,6 +64,24 @@ const auth = {
       window.location.href = redirectTo;
     }
   },
+
+  resetPasswordRequest: async (email) => {
+    if (!supabase) {
+      throw new Error("Supabase não configurado.");
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    if (error) throw new Error(error.message);
+  },
+
+  resetPassword: async ({ newPassword }) => {
+    if (!supabase) {
+      throw new Error("Supabase não configurado.");
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw new Error(error.message);
+  },
 };
 
 // Camada de dados sobre o Supabase, com a mesma interface que as telas
