@@ -1,6 +1,6 @@
 import React from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { ShieldCheck, FlaskConical, Flame, ClipboardCheck, CalendarClock } from "lucide-react";
+import { ShieldCheck, FlaskConical, Droplets, ClipboardCheck, CalendarClock } from "lucide-react";
 
 const GUARANTEES = [
   {
@@ -9,9 +9,9 @@ const GUARANTEES = [
     text: "Aplicação de quaternário de amônio de 5ª geração, eficaz contra bactérias, fungos e vírus.",
   },
   {
-    icon: Flame,
-    title: "Vapor a 100°C",
-    text: "Higienização térmica com equipemento Kärcher, que alcança microfissuras do tatame.",
+    icon: Droplets,
+    title: "Método por tipo de piso",
+    text: "Aspiração prévia, limpeza de baixa umidade e extração da solução, sem vapor em tatames de EVA e de lona, para preservar o material e alcançar as juntas sem encharcar.",
   },
   {
     icon: ClipboardCheck,

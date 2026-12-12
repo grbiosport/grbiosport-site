@@ -20,7 +20,7 @@ const PROTOCOLOS = [
   "Piso vinílico (dança/pilates) — aspiração, mop úmido com quaternário compatível e enxágue",
   "Madeira (dança) — aspiração e mop quase seco com produto específico para madeira (sem vapor)",
   "Borracha (musculação) — aspiração, lavadora com disco macio, detergente neutro e quaternário enxaguado",
-  "Cerâmica/pedra — aspiração, detergente, vapor 100°C Kärcher e quaternário 5ª geração",
+  "Equipamentos de academia — aspiração, detergente neutro, vapor 100°C Kärcher e quaternário 5ª geração",
   "Outro (personalizado)",
 ];
 const PROTOCOLO_DEFAULT = PROTOCOLOS[0];

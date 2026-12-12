@@ -93,7 +93,7 @@ function ActiveSeal({ academia }) {
     { icon: MapPin, label: "Endereço", value: `${academia.endereco || "—"} · ${academia.bairro || "—"}` },
     { icon: CalendarClock, label: "Última Higienização", value: formatDate(academia.ultima_higienizacao) },
     { icon: CalendarClock, label: "Vencimento do Plano", value: formatDate(status.vencimento) },
-    { icon: FlaskConical, label: "Protocolo Técnico", value: academia.protocolo_utilizado || "Quaternário 5ª Geração e Vapor 100°C Kärcher" },
+    { icon: FlaskConical, label: "Protocolo Técnico", value: academia.protocolo_utilizado || "Aspiração, detergente neutro baixa umidade e quaternário 5ª geração" },
     { icon: UserCheck, label: "Responsável Técnico", value: academia.responsavel_tecnico || "—" },
   ];
   return (
