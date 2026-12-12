@@ -15,11 +15,12 @@ import {
 } from "lucide-react";
 
 const PROTOCOLOS = [
-  "Quaternário 5ª Geração e Vapor 100°C Kärcher",
-  "Quaternário 5ª Geração",
-  "Vapor 100°C Kärcher",
-  "Quaternário 5ª Geração, Vapor 100°C e UV-C",
-  "Enzimas Biológicas, UV-C e Nanofilme Antimicrobiano",
+  "Tatame EVA — aspiração, detergente neutro baixa umidade e quaternário 5ª geração (sem vapor)",
+  "Tatame de lona/vinil — aspiração, extratora com água morna e quaternário 5ª geração (sem vapor)",
+  "Piso vinílico (dança/pilates) — aspiração, mop úmido com quaternário compatível e enxágue",
+  "Madeira (dança) — aspiração e mop quase seco com produto específico para madeira (sem vapor)",
+  "Borracha (musculação) — aspiração, lavadora com disco macio, detergente neutro e quaternário enxaguado",
+  "Cerâmica/pedra — aspiração, detergente, vapor 100°C Kärcher e quaternário 5ª geração",
   "Outro (personalizado)",
 ];
 const PROTOCOLO_DEFAULT = PROTOCOLOS[0];
