@@ -1,11 +1,15 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabaseClient";
 
+// E-mails com acesso ao Painel do Operador. Mantenha em sincronia com
+// as políticas de segurança em supabase-schema.sql.
+const ADMIN_EMAILS = ["grbiosport@gmail.com", "raphaelzalfa@gmail.com"];
+
 function mapSupabaseUser(sbUser) {
   if (!sbUser) return null;
+  const email = (sbUser.email || "").toLowerCase();
   const role =
-    sbUser.user_metadata?.role ||
     sbUser.app_metadata?.role ||
-    "admin";
+    (ADMIN_EMAILS.includes(email) ? "admin" : "user");
 
   return {
     id: sbUser.id,
@@ -62,23 +66,118 @@ const auth = {
   },
 };
 
-const fallbackEntities = new Proxy(
-  {},
-  {
-    get: () => ({
-      filter: async () => [],
-      get: async () => null,
-      create: async () => ({}),
-      update: async () => ({}),
-      delete: async () => ({}),
-      count: async () => 0,
-    }),
-  }
-);
+// Camada de dados sobre o Supabase, com a mesma interface que as telas
+// já usavam na época do Base44: filter/create/update/delete/count.
+function makeEntity(table, { dateField = "created_at" } = {}) {
+  const ensure = () => {
+    if (!supabase) {
+      throw new Error(
+        "Supabase não configurado. Defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY."
+      );
+    }
+  };
+
+  const mapRow = (row) =>
+    row ? { ...row, created_date: row.created_at } : row;
+
+  return {
+    filter: async (query = {}, options = {}) => {
+      ensure();
+      const fields = options.fields?.length ? options.fields.join(",") : "*";
+      let req = supabase.from(table).select(fields);
+
+      for (const [key, value] of Object.entries(query || {})) {
+        if (key === "$or" && Array.isArray(value)) {
+          const parts = [];
+          for (const cond of value) {
+            for (const [col, condValue] of Object.entries(cond)) {
+              const term = condValue?.$regex ?? condValue;
+              if (term) parts.push(`${col}.ilike.%${String(term).replace(/[%_,()]/g, " ")}%`);
+            }
+          }
+          if (parts.length) req = req.or(parts.join(","));
+        } else if (value !== undefined && value !== null) {
+          req = req.eq(key, value);
+        }
+      }
+
+      const sort = options.sort || `-${dateField}`;
+      const descending = sort.startsWith("-");
+      const sortCol = (descending ? sort.slice(1) : sort).replace(
+        "created_date",
+        "created_at"
+      );
+      req = req.order(sortCol, { ascending: !descending, nullsFirst: false });
+
+      if (options.limit) req = req.limit(options.limit);
+
+      const { data, error } = await req;
+      if (error) throw new Error(error.message);
+      return { items: (data || []).map(mapRow), has_more: false, next_cursor: null };
+    },
+
+    get: async (id) => {
+      ensure();
+      const { data, error } = await supabase
+        .from(table)
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return mapRow(data);
+    },
+
+    create: async (payload) => {
+      ensure();
+      const { data, error } = await supabase
+        .from(table)
+        .insert(payload)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return mapRow(data);
+    },
+
+    update: async (id, payload) => {
+      ensure();
+      const body =
+        table === "academias"
+          ? { ...payload, updated_at: new Date().toISOString() }
+          : payload;
+      const { data, error } = await supabase
+        .from(table)
+        .update(body)
+        .eq("id", id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return mapRow(data);
+    },
+
+    delete: async (id) => {
+      ensure();
+      const { error } = await supabase.from(table).delete().eq("id", id);
+      if (error) throw new Error(error.message);
+      return {};
+    },
+
+    count: async () => {
+      ensure();
+      const { count, error } = await supabase
+        .from(table)
+        .select("*", { count: "exact", head: true });
+      if (error) throw new Error(error.message);
+      return count || 0;
+    },
+  };
+}
 
 export const db = {
   auth,
-  entities: fallbackEntities,
+  entities: {
+    Academias: makeEntity("academias", { dateField: "ultima_higienizacao" }),
+    Lead: makeEntity("leads"),
+  },
   integrations: {
     Core: {
       UploadFile: async () => ({ file_url: "" }),
