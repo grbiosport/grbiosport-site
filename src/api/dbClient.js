@@ -86,7 +86,7 @@ const auth = {
 
 // Camada de dados sobre o Supabase, com a mesma interface que as telas
 // filter/create/update/delete/count.
-function makeEntity(table, { dateField = "created_at" } = {}) {
+function makeEntity(table, { dateField = "created_date" } = {}) {
   const ensure = () => {
     if (!supabase) {
       throw new Error(
@@ -96,7 +96,7 @@ function makeEntity(table, { dateField = "created_at" } = {}) {
   };
 
   const mapRow = (row) =>
-    row ? { ...row, created_date: row.created_at } : row;
+    row ? { ...row, created_date: row.created_date || row.created_at } : row;
 
   return {
     filter: async (query = {}, options = {}) => {
@@ -121,10 +121,7 @@ function makeEntity(table, { dateField = "created_at" } = {}) {
 
       const sort = options.sort || `-${dateField}`;
       const descending = sort.startsWith("-");
-      const sortCol = (descending ? sort.slice(1) : sort).replace(
-        "created_date",
-        "created_at"
-      );
+      const sortCol = descending ? sort.slice(1) : sort;
       req = req.order(sortCol, { ascending: !descending, nullsFirst: false });
 
       if (options.limit) req = req.limit(options.limit);
@@ -158,13 +155,9 @@ function makeEntity(table, { dateField = "created_at" } = {}) {
 
     update: async (id, payload) => {
       ensure();
-      const body =
-        table === "academias"
-          ? { ...payload, updated_at: new Date().toISOString() }
-          : payload;
       const { data, error } = await supabase
         .from(table)
-        .update(body)
+        .update(payload)
         .eq("id", id)
         .select()
         .single();

@@ -14,7 +14,15 @@ import {
   Loader2, Plus, RefreshCw, Pencil, ShieldCheck, ShieldOff, Search, Trash2, Leaf, QrCode,
 } from "lucide-react";
 
-const PROTOCOLO_DEFAULT = "Quaternário 5ª Geração e Vapor 100°C Kärcher";
+const PROTOCOLOS = [
+  "Quaternário 5ª Geração e Vapor 100°C Kärcher",
+  "Quaternário 5ª Geração",
+  "Vapor 100°C Kärcher",
+  "Quaternário 5ª Geração, Vapor 100°C e UV-C",
+  "Enzimas Biológicas, UV-C e Nanofilme Antimicrobiano",
+  "Outro (personalizado)",
+];
+const PROTOCOLO_DEFAULT = PROTOCOLOS[0];
 
 function formatDate(v) {
   if (!v) return "—";
@@ -112,7 +120,7 @@ export default function AdminSelo() {
     setSubmitting(true);
     const payload = {
       nome: form.nome.trim(),
-      slug: (form.slug.trim() || slugify(form.nome)),
+      slug: slugify(form.slug.trim() || form.nome),
       bairro: form.bairro.trim(),
       endereco: form.endereco.trim(),
       responsavel_tecnico: form.responsavel_tecnico.trim(),
@@ -282,7 +290,7 @@ export default function AdminSelo() {
             <Field label="Nome *">
               <Input
                 value={form.nome}
-                onChange={(e) => setForm({ ...form, nome: e.target.value, slug: form.slug || slugify(e.target.value) })}
+                onChange={(e) => setForm((prev) => ({ ...prev, nome: e.target.value, slug: !prev.slug || prev.slug === slugify(prev.nome) ? slugify(e.target.value) : prev.slug }))}
                 className="bg-[#0B1218] border-[#3A3A3C]/70 text-white"
               />
             </Field>
@@ -318,11 +326,27 @@ export default function AdminSelo() {
               />
             </Field>
             <Field label="Protocolo Utilizado">
-              <Input
-                value={form.protocolo_utilizado}
-                onChange={(e) => setForm({ ...form, protocolo_utilizado: e.target.value })}
-                className="bg-[#0B1218] border-[#3A3A3C]/70 text-white"
-              />
+              <Select
+                value={PROTOCOLOS.includes(form.protocolo_utilizado) ? form.protocolo_utilizado : "Outro (personalizado)"}
+                onValueChange={(v) => setForm({ ...form, protocolo_utilizado: v === "Outro (personalizado)" ? "" : v })}
+              >
+                <SelectTrigger className="bg-[#0B1218] border-[#3A3A3C]/70 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-[#0B1218] border-[#3A3A3C]/70 text-white">
+                  {PROTOCOLOS.map((p) => (
+                    <SelectItem key={p} value={p}>{p}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {!PROTOCOLOS.includes(form.protocolo_utilizado) && (
+                <Input
+                  value={form.protocolo_utilizado}
+                  onChange={(e) => setForm({ ...form, protocolo_utilizado: e.target.value })}
+                  placeholder="Descreva o protocolo usado"
+                  className="bg-[#0B1218] border-[#3A3A3C]/70 text-white mt-2"
+                />
+              )}
             </Field>
             <Field label="Frequência de higienização (dias)">
               <Input

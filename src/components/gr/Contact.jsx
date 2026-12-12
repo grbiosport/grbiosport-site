@@ -2,9 +2,12 @@ import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, MessageCircle } from "lucide-react";
 import { CONTATOS, whatsappLink } from "@/components/gr/contatos";
+import { db } from "@/api/dbClient";
 
 export default function Contact() {
   const [academia, setAcademia] = useState("");
+  const [email, setEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
   const [enviado, setEnviado] = useState(false);
 
   const mensagemBase = academia.trim()
@@ -13,8 +16,21 @@ export default function Contact() {
 
   const linkWhatsApp = whatsappLink(CONTATOS[0], mensagemBase);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    try {
+      await db.entities.Lead.create({
+        nome: academia.trim() || null,
+        academia: academia.trim() || null,
+        email: email.trim(),
+        whatsapp: whatsapp.trim() || null,
+        telefone: whatsapp.trim() || null,
+        origem: "site-diagnostico",
+        mensagem: mensagemBase,
+      });
+    } catch {
+      // Lead capture must never block the WhatsApp conversation.
+    }
     window.open(linkWhatsApp, "_blank", "noopener,noreferrer");
     setEnviado(true);
   };
@@ -78,6 +94,21 @@ export default function Contact() {
                 placeholder="Nome da sua academia ou dojo (opcional)"
                 className="w-full bg-transparent border border-white/15 focus:border-[#6FA84A] text-white placeholder:text-white/35 px-5 py-4 outline-none transition-colors"
               />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Seu e-mail"
+                className="w-full bg-transparent border border-white/15 focus:border-[#6FA84A] text-white placeholder:text-white/35 px-5 py-4 outline-none transition-colors"
+              />
+              <input
+                type="tel"
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="Seu WhatsApp (opcional)"
+                className="w-full bg-transparent border border-white/15 focus:border-[#6FA84A] text-white placeholder:text-white/35 px-5 py-4 outline-none transition-colors"
+              />
               <button
                 type="submit"
                 className="w-full inline-flex items-center justify-center gap-2.5 bg-[#4D7C33] hover:bg-[#6FA84A] text-white font-semibold tracking-wide px-7 py-4 transition-colors"
@@ -109,6 +140,8 @@ export default function Contact() {
                   type="button"
                   onClick={() => {
                     setAcademia("");
+                    setEmail("");
+                    setWhatsapp("");
                     setEnviado(false);
                   }}
                   className="text-xs text-white/45 hover:text-white/80 underline"
