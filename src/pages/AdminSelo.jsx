@@ -280,14 +280,14 @@ export default function AdminSelo() {
 
       {/* Add / Edit dialog */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="bg-[#0B1F3A] border-[#3A3A3C]/60 text-white max-h-[90vh] overflow-y-auto">
+        <DialogContent className="bg-[#0B1F3A] border-[#3A3A3C]/60 text-white w-[calc(100vw-2rem)] sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader>
             <DialogTitle className="text-white font-light">
               {editing ? "Editar Academia" : "Nova Academia"}
             </DialogTitle>
           </DialogHeader>
 
-          <div className="grid gap-4 py-2">
+          <div className="grid gap-4 py-2 min-w-0">
             <Field label="Nome *">
               <Input
                 value={form.nome}
@@ -303,7 +303,7 @@ export default function AdminSelo() {
                 className="bg-[#0B1218] border-[#3A3A3C]/70 text-white font-mono text-sm"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
               <Field label="Bairro">
                 <Input
                   value={form.bairro}
@@ -331,12 +331,12 @@ export default function AdminSelo() {
                 value={PROTOCOLOS.includes(form.protocolo_utilizado) ? form.protocolo_utilizado : "Outro (personalizado)"}
                 onValueChange={(v) => setForm({ ...form, protocolo_utilizado: v === "Outro (personalizado)" ? "" : v })}
               >
-                <SelectTrigger className="bg-[#0B1218] border-[#3A3A3C]/70 text-white">
+                <SelectTrigger className="bg-[#0B1218] border-[#3A3A3C]/70 text-white w-full min-w-0 [&>span]:truncate [&>span]:text-left">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="bg-[#0B1218] border-[#3A3A3C]/70 text-white">
+                <SelectContent className="bg-[#0B1218] border-[#3A3A3C]/70 text-white max-w-[calc(100vw-2rem)]">
                   {PROTOCOLOS.map((p) => (
-                    <SelectItem key={p} value={p}>{p}</SelectItem>
+                    <SelectItem key={p} value={p} className="whitespace-normal">{p}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -358,13 +358,13 @@ export default function AdminSelo() {
                 className="bg-[#0B1218] border-[#3A3A3C]/70 text-white"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
               <Field label="Status do Selo">
                 <Select value={form.status_selo} onValueChange={(v) => setForm({ ...form, status_selo: v })}>
-                  <SelectTrigger className="bg-[#0B1218] border-[#3A3A3C]/70 text-white">
+                  <SelectTrigger className="bg-[#0B1218] border-[#3A3A3C]/70 text-white w-full min-w-0 [&>span]:truncate [&>span]:text-left">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="bg-[#0B1218] border-[#3A3A3C]/70 text-white">
+                  <SelectContent className="bg-[#0B1218] border-[#3A3A3C]/70 text-white max-w-[calc(100vw-2rem)]">
                     <SelectItem value="Ativo">Ativo</SelectItem>
                     <SelectItem value="Inativo">Inativo</SelectItem>
                   </SelectContent>
@@ -398,7 +398,7 @@ export default function AdminSelo() {
 
 function Field({ label, children }) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-1.5 min-w-0">
       <Label className="text-white/50 text-xs">{label}</Label>
       {children}
     </div>
