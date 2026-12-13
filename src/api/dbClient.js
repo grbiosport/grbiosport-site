@@ -86,7 +86,7 @@ const auth = {
 
 // Camada de dados sobre o Supabase, com a mesma interface que as telas
 // filter/create/update/delete/count.
-function makeEntity(table, { dateField = "created_date" } = {}) {
+function makeEntity(table, { dateField = "created_date", returnRow = true } = {}) {
   const ensure = () => {
     if (!supabase) {
       throw new Error(
@@ -144,6 +144,13 @@ function makeEntity(table, { dateField = "created_date" } = {}) {
 
     create: async (payload) => {
       ensure();
+      // Leads: visitante anônimo pode inserir, mas não ler de volta (RLS).
+      // Pedir a linha de retorno faria o insert inteiro falhar.
+      if (!returnRow) {
+        const { error } = await supabase.from(table).insert(payload);
+        if (error) throw new Error(error.message);
+        return payload;
+      }
       const { data, error } = await supabase
         .from(table)
         .insert(payload)
@@ -187,7 +194,7 @@ export const db = {
   auth,
   entities: {
     Academias: makeEntity("academias", { dateField: "ultima_higienizacao" }),
-    Lead: makeEntity("leads"),
+    Lead: makeEntity("leads", { returnRow: false }),
   },
   integrations: {
     Core: {
