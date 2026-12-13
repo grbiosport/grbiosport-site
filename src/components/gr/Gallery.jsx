@@ -33,12 +33,36 @@ export default function Gallery() {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
+  const animRef = useRef(null);
   const goTo = useCallback((i) => {
     const track = trackRef.current;
     if (!track) return;
     const card = track.children[i];
     if (!card) return;
-    track.scrollTo({ left: card.offsetLeft - track.offsetLeft, behavior: "smooth" });
+    const target = card.offsetLeft - track.offsetLeft;
+    const start = track.scrollLeft;
+    const dist = target - start;
+    if (Math.abs(dist) < 2) { setIndex(i); return; }
+    if (animRef.current) cancelAnimationFrame(animRef.current);
+    track.style.scrollSnapType = "none";
+    const t0 = performance.now();
+    const dur = 700;
+    // easeOutBack: chega com leve elástico, sem quicar demais
+    const ease = (x) => {
+      const c1 = 1.2, c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    };
+    const tick = (now) => {
+      const p = Math.min((now - t0) / dur, 1);
+      track.scrollLeft = start + dist * ease(p);
+      if (p < 1) {
+        animRef.current = requestAnimationFrame(tick);
+      } else {
+        track.scrollLeft = target;
+        track.style.scrollSnapType = "";
+      }
+    };
+    animRef.current = requestAnimationFrame(tick);
     setIndex(i);
   }, []);
 
