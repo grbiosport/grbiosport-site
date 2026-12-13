@@ -24,14 +24,14 @@ export default function Footer() {
       <div className="relative z-10 px-6 md:px-12 py-20 md:py-28">
         <div className="max-w-7xl mx-auto">
           {/* Giant wordmark */}
-          <h2 className="text-white font-display font-black uppercase tracking-tighter leading-[0.8] mb-16"
-            style={{ fontSize: "clamp(3rem, 13vw, 12rem)" }}>
-            GR<span className="text-[#6FA84A]">.</span>Biosport
+          <h2 className="text-white italic font-black uppercase tracking-tight leading-[0.85] mb-12"
+            style={{ fontSize: "clamp(2.5rem, 8vw, 7rem)" }}>
+            GR <span className="text-[#6FA84A]">BIO</span>SPORT
           </h2>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
             <div>
-              <Logo size={56} />
+              <Logo size={72} />
               <p className="text-white/40 text-xs mt-4 max-w-[16rem] leading-relaxed">
                 Biossegurança e Higienização Esportiva para academias de Jiu-Jitsu.
               </p>
