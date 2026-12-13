@@ -60,8 +60,8 @@ export default function DiagnosticoPanel() {
   const load = async () => {
     try {
       const [d, p] = await Promise.all([
-        db.entities.Diagnosticos.list("-created_date", 50),
-        db.entities.ParametrosPreco.list(),
+        db.entities.Diagnosticos.filter({}, { sort: "-created_date", limit: 50 }),
+        db.entities.ParametrosPreco.filter({}),
       ]);
       setLista(d?.items || d || []);
       const row = (p?.items || p || [])[0];
