@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Stethoscope, Settings2, Trash2 } from "lucide-react";
+import { LOGO_SRC } from "@/components/gr/Logo";
 
 const ODOR = { Nenhum: 0, Leve: 5, Moderado: 10, Forte: 20 };
 const MANCHAS = { "Não": 0, Poucas: 5, Muitas: 10 };
@@ -116,8 +117,7 @@ h1{font-style:italic;font-size:34px;margin:0}h1 span{color:#6FA84A}
 table{width:100%;border-collapse:collapse}td{padding:8px 0;border-bottom:1px solid #2c3a28;color:#dfe8dc}
 td:last-child{text-align:right;color:#fff}
 @media print{body{background:#fff;color:#111}.card{background:#fff;border-color:#ccc}td{color:#333;border-color:#ddd}td:last-child{color:#111}}</style></head>
-<body><p class="sub">Biossegurança e higienização esportiva</p>
-<h1>GR <span>BIO</span>SPORT</h1>
+<body><div style="display:flex;align-items:center;gap:16px"><img src="${LOGO_SRC}" style="width:84px;height:84px;border-radius:50%"><div><p class="sub">Biossegurança e higienização esportiva</p><h1>GR <span>BIO</span>SPORT</h1></div></div>
 <div class="card"><h2>Diagnóstico sanitário — ${d.academia}</h2>
 <table>
 <tr><td>Bairro</td><td>${d.bairro || "—"}</td></tr>
@@ -133,7 +133,7 @@ td:last-child{text-align:right;color:#fff}
 <div><p class="sub">Plano recomendado</p><p class="big">${d.plano}</p><p>${d.visitas_semana} higienizações por semana</p></div>
 <div><p class="sub">Investimento mensal</p><p class="big">${brl(d.contrato_mensal)}</p><p>${brl(d.preco_visita)} por visita · atendimento sob agendamento</p></div>
 </div>
-<p style="color:#9db89a;margin-top:24px">Inclui protocolo por tipo de piso, selo de certificação com QR Code verificável e registro de cada higienização. Rio de Janeiro, Brasil · grbiosport@gmail.com</p>
+<p style="color:#9db89a;margin-top:24px">Inclui protocolo por tipo de piso, selo de certificação com QR Code verificável e registro de cada higienização. Rio de Janeiro, Brasil · grbiosport@gmail.com<br>Gustavo (21) 99794-3603 · Raphael (21) 98078-8008 (WhatsApp)</p>
 <script>window.onload=()=>window.print()<\/script></body></html>`);
     w.document.close();
   };
