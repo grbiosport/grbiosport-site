@@ -32,20 +32,20 @@ export default function CommandMenu({ open, onClose }) {
             </button>
           </div>
 
-          <div className="px-6 py-10 border-b border-[#3A3A3C]/40">
+          <div className="px-6 py-6 border-b border-[#3A3A3C]/40">
             <p className="ghost-data mb-5">PROTOCOLO ATIVO</p>
             <p className="text-white text-xl font-light leading-snug">
               Um novo conceito em <span className="text-[hsl(var(--theme-accent-text-1))] font-medium">biossegurança e higienização</span> para academias.
             </p>
           </div>
 
-          <nav className="flex-1 px-6 py-8 flex flex-col gap-1">
+          <nav className="flex-1 px-6 py-4 flex flex-col gap-1 overflow-y-auto">
             {links.map((l) => (
               <a
                 key={l.href}
                 href={l.href}
                 onClick={onClose}
-                className="group flex items-center justify-between py-5 border-b border-[#3A3A3C]/30 hover:pl-2 transition-all duration-300"
+                className="group flex items-center justify-between py-3.5 border-b border-[#3A3A3C]/30 hover:pl-2 transition-all duration-300"
               >
                 <span className="flex items-center gap-4">
                   <span className="ghost-data">{l.coord}</span>
@@ -58,12 +58,12 @@ export default function CommandMenu({ open, onClose }) {
             ))}
           </nav>
 
-          <div className="px-6 py-6 border-t border-[#3A3A3C]/40 space-y-4">
+          <div className="px-6 py-4 border-t border-[#3A3A3C]/40 space-y-3">
             <a
               href="https://wa.me/5521997943603?text=Ol%C3%A1!%20Quero%20um%20diagn%C3%B3stico%20do%20meu%20tatame."
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center w-full px-6 py-4 bg-[#4D7C33] hover:bg-[#6FA84A] text-white font-semibold tracking-wide transition-colors"
+              className="flex items-center justify-center w-full px-6 py-3 bg-[#4D7C33] hover:bg-[#6FA84A] text-white font-semibold tracking-wide transition-colors"
             >
               SOLICITAR DIAGNÓSTICO NO WHATSAPP
             </a>
