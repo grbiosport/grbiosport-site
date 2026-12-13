@@ -85,7 +85,7 @@ export default function LeadsPanel() {
           Nenhum lead captado ainda.
         </p>
       ) : (
-        <div className="rounded-xl border border-[#3A3A3C]/60 bg-[#0B1F3A]/40 divide-y divide-[#3A3A3C]/40">
+        <div className="rounded-xl border border-[#3A3A3C]/60 bg-[#101A0E]/40 divide-y divide-[#3A3A3C]/40">
           {items.map((l) => (
             <div key={l.id} className="flex items-center justify-between gap-4 px-4 py-3">
               <a href={`mailto:${l.email}`} className="text-white/80 hover:text-[#6FA84A] text-sm truncate">{l.email}</a>

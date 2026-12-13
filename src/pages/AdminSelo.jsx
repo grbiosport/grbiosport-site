@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import QrCodeDialog from "@/components/selo/QrCodeDialog";
 import LeadsPanel from "@/components/selo/LeadsPanel";
+import Logo from "@/components/gr/Logo";
 import {
   Loader2, Plus, RefreshCw, Pencil, ShieldCheck, ShieldOff, Search, Trash2, Leaf, QrCode,
 } from "lucide-react";
@@ -168,17 +169,15 @@ export default function AdminSelo() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0B1218] text-white">
+    <div className="min-h-screen bg-[#0A0F09] text-white">
       {/* Header */}
-      <header className="border-b border-[#3A3A3C]/40 bg-[#0B1F3A]/40">
+      <header className="border-b border-[#3A3A3C]/40 bg-[#101A0E]/40">
         <div className="max-w-5xl mx-auto px-5 py-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#4D7C33]/15 flex items-center justify-center">
-              <Leaf className="w-5 h-5 text-[#6FA84A]" />
-            </div>
+            <Logo size={44} />
             <div>
               <h1 className="text-lg font-light tracking-tight">Painel do Operador</h1>
-              <p className="text-white/40 text-xs">Selos BioSport · GR Jiu-Jitsu</p>
+              <p className="text-white/40 text-xs">GR Biosport · Selos e QR Code</p>
             </div>
           </div>
           <Button onClick={openNew} className="bg-[#4D7C33] hover:bg-[#6FA84A] text-white">
@@ -195,7 +194,7 @@ export default function AdminSelo() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por nome ou bairro..."
-            className="w-full pl-10 pr-4 py-3 bg-[#0B1F3A]/60 border border-[#3A3A3C]/60 text-white text-sm placeholder:text-white/40 focus:outline-none focus:border-[#6FA84A] rounded-lg transition-colors"
+            className="w-full pl-10 pr-4 py-3 bg-[#101A0E]/60 border border-[#3A3A3C]/60 text-white text-sm placeholder:text-white/40 focus:outline-none focus:border-[#6FA84A] rounded-lg transition-colors"
           />
         </div>
 
@@ -212,7 +211,7 @@ export default function AdminSelo() {
               return (
                 <div
                   key={a.id}
-                  className="rounded-xl border border-[#3A3A3C]/60 bg-[#0B1F3A]/40 p-4 md:p-5"
+                  className="rounded-xl border border-[#3A3A3C]/60 bg-[#101A0E]/40 p-4 md:p-5"
                 >
                   <div className="flex flex-col md:flex-row md:items-center gap-4">
                     <div className="flex-1 min-w-0">
@@ -280,7 +279,7 @@ export default function AdminSelo() {
 
       {/* Add / Edit dialog */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="bg-[#0B1F3A] border-[#3A3A3C]/60 text-white w-[calc(100vw-2rem)] sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
+        <DialogContent className="bg-[#101A0E] border-[#3A3A3C]/60 text-white w-[calc(100vw-2rem)] sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader>
             <DialogTitle className="text-white font-light">
               {editing ? "Editar Academia" : "Nova Academia"}
@@ -292,7 +291,7 @@ export default function AdminSelo() {
               <Input
                 value={form.nome}
                 onChange={(e) => setForm((prev) => ({ ...prev, nome: e.target.value, slug: !prev.slug || prev.slug === slugify(prev.nome) ? slugify(e.target.value) : prev.slug }))}
-                className="bg-[#0B1218] border-[#3A3A3C]/70 text-white"
+                className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white"
               />
             </Field>
             <Field label="Slug (URL pública)">
@@ -300,7 +299,7 @@ export default function AdminSelo() {
                 value={form.slug}
                 onChange={(e) => setForm({ ...form, slug: e.target.value })}
                 placeholder="gerado automaticamente"
-                className="bg-[#0B1218] border-[#3A3A3C]/70 text-white font-mono text-sm"
+                className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white font-mono text-sm"
               />
             </Field>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
@@ -308,14 +307,14 @@ export default function AdminSelo() {
                 <Input
                   value={form.bairro}
                   onChange={(e) => setForm({ ...form, bairro: e.target.value })}
-                  className="bg-[#0B1218] border-[#3A3A3C]/70 text-white"
+                  className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white"
                 />
               </Field>
               <Field label="Endereço">
                 <Input
                   value={form.endereco}
                   onChange={(e) => setForm({ ...form, endereco: e.target.value })}
-                  className="bg-[#0B1218] border-[#3A3A3C]/70 text-white"
+                  className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white"
                 />
               </Field>
             </div>
@@ -323,7 +322,7 @@ export default function AdminSelo() {
               <Input
                 value={form.responsavel_tecnico}
                 onChange={(e) => setForm({ ...form, responsavel_tecnico: e.target.value })}
-                className="bg-[#0B1218] border-[#3A3A3C]/70 text-white"
+                className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white"
               />
             </Field>
             <Field label="Protocolo Utilizado">
@@ -331,10 +330,10 @@ export default function AdminSelo() {
                 value={PROTOCOLOS.includes(form.protocolo_utilizado) ? form.protocolo_utilizado : "Outro (personalizado)"}
                 onValueChange={(v) => setForm({ ...form, protocolo_utilizado: v === "Outro (personalizado)" ? "" : v })}
               >
-                <SelectTrigger className="bg-[#0B1218] border-[#3A3A3C]/70 text-white w-full min-w-0 [&>span]:truncate [&>span]:text-left">
+                <SelectTrigger className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white w-full min-w-0 [&>span]:truncate [&>span]:text-left">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="bg-[#0B1218] border-[#3A3A3C]/70 text-white max-w-[calc(100vw-2rem)]">
+                <SelectContent className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white max-w-[calc(100vw-2rem)]">
                   {PROTOCOLOS.map((p) => (
                     <SelectItem key={p} value={p} className="whitespace-normal">{p}</SelectItem>
                   ))}
@@ -345,7 +344,7 @@ export default function AdminSelo() {
                   value={form.protocolo_utilizado}
                   onChange={(e) => setForm({ ...form, protocolo_utilizado: e.target.value })}
                   placeholder="Descreva o protocolo usado"
-                  className="bg-[#0B1218] border-[#3A3A3C]/70 text-white mt-2"
+                  className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-2"
                 />
               )}
             </Field>
@@ -355,16 +354,16 @@ export default function AdminSelo() {
                 min="1"
                 value={form.frequencia_dias}
                 onChange={(e) => setForm({ ...form, frequencia_dias: e.target.value })}
-                className="bg-[#0B1218] border-[#3A3A3C]/70 text-white"
+                className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white"
               />
             </Field>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
               <Field label="Status do Selo">
                 <Select value={form.status_selo} onValueChange={(v) => setForm({ ...form, status_selo: v })}>
-                  <SelectTrigger className="bg-[#0B1218] border-[#3A3A3C]/70 text-white w-full min-w-0 [&>span]:truncate [&>span]:text-left">
+                  <SelectTrigger className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white w-full min-w-0 [&>span]:truncate [&>span]:text-left">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="bg-[#0B1218] border-[#3A3A3C]/70 text-white max-w-[calc(100vw-2rem)]">
+                  <SelectContent className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white max-w-[calc(100vw-2rem)]">
                     <SelectItem value="Ativo">Ativo</SelectItem>
                     <SelectItem value="Inativo">Inativo</SelectItem>
                   </SelectContent>
@@ -375,7 +374,7 @@ export default function AdminSelo() {
                   type="datetime-local"
                   value={form.ultima_higienizacao}
                   onChange={(e) => setForm({ ...form, ultima_higienizacao: e.target.value })}
-                  className="bg-[#0B1218] border-[#3A3A3C]/70 text-white"
+                  className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white"
                 />
               </Field>
             </div>
