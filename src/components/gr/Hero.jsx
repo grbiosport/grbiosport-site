@@ -75,9 +75,9 @@ export default function Hero({ onOpenMenu }) {
         </h1>
 
         <p className="mt-8 max-w-xl text-white/70 text-base md:text-lg leading-relaxed">
-          Programa sanitário profissional e auditável para academias de
-          Jiu-Jitsu. Higienização profunda, selo de certificação e proteção
-          contínua — com a autoridade técnica de quem treina no tatame.
+          Programa sanitário profissional e auditável para tatames e pisos
+          de alta performance. Higienização profunda, selo de certificação e
+          proteção contínua — com a autoridade técnica de quem treina no tatame.
         </p>
 
         <div className="mt-10 flex flex-col sm:flex-row gap-4">

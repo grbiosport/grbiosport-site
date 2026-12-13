@@ -33,7 +33,7 @@ export default function Footer() {
             <div>
               <Logo size={72} />
               <p className="text-white/40 text-xs mt-4 max-w-[16rem] leading-relaxed">
-                Biossegurança e Higienização Esportiva para academias de Jiu-Jitsu.
+                Biossegurança e higienização esportiva para tatames e pisos de alta performance.
               </p>
             </div>
             <div>
