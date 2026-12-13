@@ -57,7 +57,10 @@ export default function Footer() {
                 ))}
               </div>
               <p className="text-white/40 text-xs mt-2">Seg a Sáb · 8h às 18h</p>
-              <p className="text-white/40 text-xs mt-1">Barra da Tijuca, Rio de Janeiro</p>
+              <p className="text-white/40 text-xs mt-1">Rio de Janeiro, Brasil</p>
+              <Link to="/login?returnTo=%2Fadmin%2Fselos" className="inline-flex items-center gap-1.5 text-white/40 hover:text-[#6FA84A] transition-colors text-xs mt-4">
+                <Lock className="w-3 h-3" />Área do Operador
+              </Link>
             </div>
             <div>
               <p className="ghost-data mb-4">NAVEGAÇÃO</p>
@@ -79,9 +82,6 @@ export default function Footer() {
               <a href="https://instagram.com/grbiosport" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 border border-[#3A3A3C]/70 px-3 h-10 text-white/70 hover:border-[#6FA84A] hover:text-[#6FA84A] transition-all text-sm">
                 <Instagram className="w-4 h-4" /> @grbiosport
               </a>
-              <Link to="/login?returnTo=%2Fadmin%2Fselos" className="inline-flex items-center gap-1.5 text-white/40 hover:text-[#6FA84A] transition-colors text-xs mt-6">
-                <Lock className="w-3 h-3" />Área do Operador
-              </Link>
             </div>
           </div>
 
