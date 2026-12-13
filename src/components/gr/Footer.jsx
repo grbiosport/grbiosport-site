@@ -65,6 +65,7 @@ export default function Footer() {
                 <li><a href="#hero" className="text-white/70 hover:text-[#6FA84A] transition-colors text-sm">Início</a></li>
                 <li><a href="#threat" className="text-white/70 hover:text-[#6FA84A] transition-colors text-sm">O Perigo</a></li>
                 <li><a href="#framework" className="text-white/70 hover:text-[#6FA84A] transition-colors text-sm">Metodologia</a></li>
+                <li><a href="#gallery" className="text-white/70 hover:text-[#6FA84A] transition-colors text-sm">Galeria</a></li>
                 <li><a href="#contact" className="text-white/70 hover:text-[#6FA84A] transition-colors text-sm">Contato</a></li>
                 <li>
                   <Link to="/politica-de-biosseguranca" className="text-white/70 hover:text-[#6FA84A] transition-colors text-sm inline-flex items-center gap-1.5">
@@ -75,8 +76,8 @@ export default function Footer() {
             </div>
             <div>
               <p className="ghost-data mb-4">REDES</p>
-              <a href="https://instagram.com/grbiosport" target="_blank" rel="noreferrer" className="w-10 h-10 border border-[#3A3A3C]/70 flex items-center justify-center text-white/70 hover:border-[#6FA84A] hover:text-[#6FA84A] transition-all">
-                <Instagram className="w-4 h-4" />
+              <a href="https://instagram.com/grbiosport" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 border border-[#3A3A3C]/70 px-3 h-10 text-white/70 hover:border-[#6FA84A] hover:text-[#6FA84A] transition-all text-sm">
+                <Instagram className="w-4 h-4" /> @grbiosport
               </a>
               <Link to="/login?returnTo=%2Fadmin%2Fselos" className="inline-flex items-center gap-1.5 text-white/40 hover:text-[#6FA84A] transition-colors text-xs mt-6">
                 <Lock className="w-3 h-3" />Área do Operador
