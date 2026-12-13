@@ -37,7 +37,7 @@ export default function Contact() {
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
           _subject: `Novo lead GR Biosport: ${academia.trim() || email.trim()}`,
-          _cc: "raphaelzalfa@gmail.com",
+          _cc: "raphaelzalfa@gmail.com,miragusgmmvipej@gmail.com",
           _template: "table",
           academia: academia.trim() || "(não informada)",
           email: email.trim(),
