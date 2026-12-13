@@ -32,17 +32,13 @@ export default function Contact() {
       // Lead capture must never block the WhatsApp conversation.
     }
     try {
-      await fetch("https://formsubmit.co/ajax/grbiosport@gmail.com", {
+      await fetch("/api/aviso-lead", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          _subject: `Novo lead GR Biosport: ${academia.trim() || email.trim()}`,
-          _cc: "raphaelzalfa@gmail.com,miragusgmmvipej@gmail.com",
-          _template: "table",
-          academia: academia.trim() || "(não informada)",
+          academia: academia.trim(),
           email: email.trim(),
-          whatsapp: whatsapp.trim() || "(não informado)",
-          origem: "Formulário de diagnóstico do site",
+          whatsapp: whatsapp.trim(),
         }),
       });
     } catch {
