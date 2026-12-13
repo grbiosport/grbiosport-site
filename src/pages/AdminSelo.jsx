@@ -208,6 +208,11 @@ export default function AdminSelo() {
           <div className="grid gap-3">
             {list.map((a) => {
               const ativo = a.status_selo === "Ativo";
+              const vencimento = a.ultima_higienizacao
+                ? new Date(a.ultima_higienizacao).getTime() + (Number(a.frequencia_dias) || 30) * 86400000
+                : null;
+              const diasRestantes = vencimento ? Math.ceil((vencimento - Date.now()) / 86400000) : null;
+              const vencendo = ativo && diasRestantes !== null && diasRestantes <= 3;
               return (
                 <div
                   key={a.id}
@@ -227,6 +232,11 @@ export default function AdminSelo() {
                         >
                           {ativo ? "Ativo" : "Inativo"}
                         </span>
+                        {vencendo && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full border" style={{ color: "#e8b34b", borderColor: "rgba(232,179,75,0.45)", background: "rgba(180,130,40,0.14)" }}>
+                            {diasRestantes < 0 ? "⚠️ Selo vencido" : diasRestantes === 0 ? "⚠️ Vence hoje" : `⚠️ Vence em ${diasRestantes} ${diasRestantes === 1 ? "dia" : "dias"}`}
+                          </span>
+                        )}
                         <span className="text-white/30 text-xs font-mono">/selo/{a.slug}</span>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-white/50 text-xs">
