@@ -44,7 +44,11 @@ export default function Contact() {
     } catch {
       // Notification must never block the WhatsApp conversation.
     }
-    window.open(linkWhatsApp, "_blank", "noopener,noreferrer");
+    // Só abre o WhatsApp automaticamente se a pessoa deixou o celular.
+    // Sem celular, ela fica na tela de confirmação e nós chamamos pelo e-mail.
+    if (whatsapp.trim()) {
+      window.open(linkWhatsApp, "_blank", "noopener,noreferrer");
+    }
     setEnviado(true);
   };
 
@@ -134,11 +138,11 @@ export default function Contact() {
             <div className="border border-[#4D7C33]/50 bg-[#4D7C33]/10 p-8 text-center">
               <CheckCircle2 className="w-12 h-12 text-[#6FA84A] mx-auto mb-4" />
               <h3 className="text-xl font-medium text-white mb-2">
-                Conversa iniciada no WhatsApp!
+                Recebido! Entraremos em contato em breve ✅
               </h3>
               <p className="text-white/65 text-sm leading-relaxed">
-                Se o WhatsApp não abriu automaticamente, clique abaixo para falar
-                direto com nossa equipe.
+                Sua solicitação de diagnóstico foi registrada e nossa equipe já foi
+                avisada. Se quiser adiantar, fale agora direto com a gente no WhatsApp.
               </p>
               <a
                 href={linkWhatsApp}
@@ -146,7 +150,7 @@ export default function Contact() {
                 rel="noreferrer"
                 className="mt-5 inline-flex items-center gap-2 text-sm font-medium text-[#6FA84A] hover:underline"
               >
-                Abrir WhatsApp agora →
+                Falar no WhatsApp agora →
               </a>
               <div className="mt-4">
                 <button
