@@ -53,6 +53,7 @@ export default function DiagnosticoPanel() {
   const [lista, setLista] = useState([]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
+  const [aberto, setAberto] = useState(null);
 
   const r = useMemo(() => calcular(form, params), [form, params]);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -100,6 +101,42 @@ export default function DiagnosticoPanel() {
   };
 
   const remover = async (id) => { await db.entities.Diagnosticos.delete(id); load(); };
+
+  const gerarOrcamento = (d) => {
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<title>Proposta GR Biosport — ${d.academia}</title>
+<style>body{font-family:Arial,sans-serif;background:#0A0F09;color:#fff;margin:0;padding:40px}
+h1{font-style:italic;font-size:34px;margin:0}h1 span{color:#6FA84A}
+.sub{color:#9db89a;letter-spacing:2px;font-size:12px;text-transform:uppercase}
+.card{border:1px solid #2c3a28;border-radius:12px;padding:20px;margin-top:20px;background:#101A0E}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.big{font-size:28px;font-weight:900;color:#6FA84A}
+table{width:100%;border-collapse:collapse}td{padding:8px 0;border-bottom:1px solid #2c3a28;color:#dfe8dc}
+td:last-child{text-align:right;color:#fff}
+@media print{body{background:#fff;color:#111}.card{background:#fff;border-color:#ccc}td{color:#333;border-color:#ddd}td:last-child{color:#111}}</style></head>
+<body><p class="sub">Biossegurança e higienização esportiva</p>
+<h1>GR <span>BIO</span>SPORT</h1>
+<div class="card"><h2>Diagnóstico sanitário — ${d.academia}</h2>
+<table>
+<tr><td>Bairro</td><td>${d.bairro || "—"}</td></tr>
+<tr><td>Tipo de piso</td><td>${d.tipo_piso || "—"}</td></tr>
+<tr><td>Área</td><td>${d.area} m²</td></tr>
+<tr><td>Uso</td><td>${d.alunos_dia} alunos/dia · ${d.aulas_dia} aulas/dia</td></tr>
+<tr><td>Odor / Manchas / Umidade</td><td>${d.odor} / ${d.manchas} / ${d.umidade}</td></tr>
+<tr><td>Sujeira entre placas / Ventilação</td><td>${d.sujeira_placas} / ${d.ventilacao}</td></tr>
+<tr><td>Treino infantil</td><td>${d.treino_infantil}</td></tr>
+<tr><td>Score de risco</td><td>${d.score}/140 — ${d.risco}</td></tr>
+</table></div>
+<div class="card grid">
+<div><p class="sub">Plano recomendado</p><p class="big">${d.plano}</p><p>${d.visitas_semana} higienizações por semana</p></div>
+<div><p class="sub">Investimento mensal</p><p class="big">${brl(d.contrato_mensal)}</p><p>${brl(d.preco_visita)} por visita · atendimento sob agendamento</p></div>
+</div>
+<p style="color:#9db89a;margin-top:24px">Inclui protocolo por tipo de piso, selo de certificação com QR Code verificável e registro de cada higienização. Rio de Janeiro, Brasil · grbiosport@gmail.com</p>
+<script>window.onload=()=>window.print()<\/script></body></html>`);
+    w.document.close();
+  };
 
   const Sel = ({ label, k, options }) => (
     <div>
@@ -208,15 +245,35 @@ export default function DiagnosticoPanel() {
         <div className="mt-6 space-y-2">
           <p className="text-white/50 text-xs uppercase tracking-wide">Diagnósticos salvos</p>
           {lista.map((d) => (
-            <div key={d.id} className="flex items-center justify-between gap-3 border border-[#3A3A3C]/40 rounded-lg px-4 py-3">
-              <div className="min-w-0">
-                <p className="text-white text-sm truncate">{d.academia} <span className="text-white/40">· {d.bairro || "—"}</span></p>
-                <p className="text-white/50 text-xs">Score {d.score} · {d.risco} · {d.plano} · {brl(d.contrato_mensal)}/mês</p>
+            <div key={d.id} className="border border-[#3A3A3C]/40 rounded-lg px-4 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <button onClick={() => setAberto(aberto === d.id ? null : d.id)} className="min-w-0 text-left flex-1">
+                  <p className="text-white text-sm truncate">{d.academia} <span className="text-white/40">· {d.bairro || "—"}</span></p>
+                  <p className="text-white/50 text-xs">Score {d.score} · {d.risco} · {d.plano} · {brl(d.contrato_mensal)}/mês</p>
+                </button>
+                <Button onClick={() => gerarOrcamento(d)} className="h-8 bg-[#4D7C33] hover:bg-[#6FA84A] text-white text-xs shrink-0">
+                  Gerar orçamento
+                </Button>
+                <Button variant="outline" onClick={() => remover(d.id)}
+                  className="h-8 border-[#3A3A3C]/70 text-white/70 hover:text-white hover:border-[#d97171] shrink-0">
+                  <Trash2 className="w-4 h-4" />
+                </Button>
               </div>
-              <Button variant="outline" onClick={() => remover(d.id)}
-                className="h-8 border-[#3A3A3C]/70 text-white/70 hover:text-white hover:border-[#d97171] shrink-0">
-                <Trash2 className="w-4 h-4" />
-              </Button>
+              {aberto === d.id && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 mt-3 pt-3 border-t border-[#3A3A3C]/40 text-xs text-white/60">
+                  <span>Piso: <b className="text-white/85">{d.tipo_piso}</b></span>
+                  <span>Área: <b className="text-white/85">{d.area} m²</b></span>
+                  <span>Uso: <b className="text-white/85">{d.alunos_dia} alunos · {d.aulas_dia} aulas/dia</b></span>
+                  <span>Odor: <b className="text-white/85">{d.odor}</b></span>
+                  <span>Manchas: <b className="text-white/85">{d.manchas}</b></span>
+                  <span>Umidade: <b className="text-white/85">{d.umidade}</b></span>
+                  <span>Sujeira entre placas: <b className="text-white/85">{d.sujeira_placas}</b></span>
+                  <span>Ventilação: <b className="text-white/85">{d.ventilacao}</b></span>
+                  <span>Treino infantil: <b className="text-white/85">{d.treino_infantil}</b></span>
+                  <span>Preço/visita: <b className="text-white/85">{brl(d.preco_visita)}</b></span>
+                  <span>Visitas: <b className="text-white/85">{d.visitas_semana}x/semana</b></span>
+                </div>
+              )}
             </div>
           ))}
         </div>
