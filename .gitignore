@@ -1,1 +1,6 @@
 .env.local
+
+# Build gerado pela Cloudflare
+dist/
+.DS_Store
+.env.local
