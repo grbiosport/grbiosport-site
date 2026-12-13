@@ -63,7 +63,7 @@ export default function Framework() {
               <span className="absolute top-5 left-5 z-10 font-mono text-[#6FA84A]/80 tracking-[0.15em] text-xs uppercase">
                 {pillar.phase}
               </span>
-              <img
+              <img loading="lazy" decoding="async"
                 src={pillar.image}
                 alt={pillar.alt}
                 className="w-full h-full object-cover opacity-65 group-hover:opacity-85 group-hover:scale-105 transition-all duration-700"

@@ -23,7 +23,7 @@ export default function Hero({ onOpenMenu }) {
         style={{ y, scale }}
         className="absolute -top-[8%] left-0 right-0 h-[116%] will-change-transform"
       >
-        <img
+        <img fetchPriority="high" decoding="async"
           src="/images/imagemfundo.jpg"
           alt="Academia de Jiu-Jitsu com tatames higienizados"
           className="w-full h-full object-cover opacity-55"

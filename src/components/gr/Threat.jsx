@@ -30,7 +30,7 @@ export default function Threat() {
       className="relative bg-[#1A1A1A] py-24 md:py-32 overflow-hidden border-t border-[#3A3A3C]/30"
     >
       <div className="absolute inset-0 opacity-15 pointer-events-none">
-        <img
+        <img loading="lazy" decoding="async"
           src="/images/d65b8a654_generated_image.png"
           alt="Visualização microscópica de bactérias e vírus"
           className="w-full h-full object-cover"
