@@ -8,7 +8,8 @@ export default function CommandMenu({ open, onClose }) {
     { label: "Início", href: "#hero", coord: "00.01" },
     { label: "O Perigo", href: "#threat", coord: "00.02" },
     { label: "Metodologia", href: "#framework", coord: "00.03" },
-    { label: "Contato", href: "#contact", coord: "00.04" },
+    { label: "Galeria", href: "#gallery", coord: "00.04" },
+    { label: "Contato", href: "#contact", coord: "00.05" },
   ];
 
   return (
@@ -57,7 +58,23 @@ export default function CommandMenu({ open, onClose }) {
             ))}
           </nav>
 
-          <div className="px-6 py-6 border-t border-[#3A3A3C]/40">
+          <div className="px-6 py-6 border-t border-[#3A3A3C]/40 space-y-4">
+            <a
+              href="https://wa.me/5521997943603?text=Ol%C3%A1!%20Quero%20um%20diagn%C3%B3stico%20do%20meu%20tatame."
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center w-full px-6 py-4 bg-[#4D7C33] hover:bg-[#6FA84A] text-white font-semibold tracking-wide transition-colors"
+            >
+              SOLICITAR DIAGNÓSTICO NO WHATSAPP
+            </a>
+            <div className="flex items-center justify-between text-sm">
+              <a href="mailto:grbiosport@gmail.com" className="text-white/60 hover:text-[#6FA84A] transition-colors">
+                grbiosport@gmail.com
+              </a>
+              <a href="/login" className="text-white/60 hover:text-[#6FA84A] transition-colors">
+                Área do Operador
+              </a>
+            </div>
             <p className="ghost-data">GR BIOSPORT // 2026</p>
           </div>
         </motion.div>

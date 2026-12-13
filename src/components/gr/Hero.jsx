@@ -24,7 +24,7 @@ export default function Hero({ onOpenMenu }) {
         className="absolute -top-[8%] left-0 right-0 h-[116%] will-change-transform"
       >
         <img fetchPriority="high" decoding="async"
-          src="/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/imagemfundo.jpg"
+          src="/cdn-cgi/image/width=1600,quality=78,format=auto/https://grbiosport.com.br/images/imagemfundo.jpg"
           alt="Academia de Jiu-Jitsu com tatames higienizados"
           className="w-full h-full object-cover opacity-55"
         />
@@ -37,10 +37,10 @@ export default function Hero({ onOpenMenu }) {
 
       <header className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-6 md:px-12 py-6">
         <div className="flex items-center gap-3">
-          <Logo size={44} />
+          <Logo size={52} />
           <div>
-            <p className="font-semibold tracking-[0.18em] text-sm leading-none text-white">
-              GR BIOSPORT
+            <p className="italic font-black tracking-tight text-2xl md:text-3xl leading-none text-white">
+              GR <span className="text-[#6FA84A]">BIO</span>SPORT
             </p>
             <p className="hidden sm:block font-mono text-[#6FA84A]/60 tracking-[0.15em] text-[11px] uppercase mt-1.5">
               BIOSSEGURANÇA ESPORTIVA

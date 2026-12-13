@@ -67,7 +67,7 @@ export default function Gallery() {
   }, [paused, step]);
 
   return (
-    <section className="relative bg-[#1A1A1A] py-24 md:py-32 overflow-hidden border-t border-[#3A3A3C]/30">
+    <section id="gallery" className="relative bg-[#1A1A1A] py-24 md:py-32 overflow-hidden border-t border-[#3A3A3C]/30">
       <div className="max-w-7xl mx-auto px-6 md:px-12 text-center mb-10">
         <div className="flex items-center justify-center gap-3 mb-6">
           <span className="font-mono text-[#6FA84A]/70 tracking-[0.15em] text-xs uppercase">
