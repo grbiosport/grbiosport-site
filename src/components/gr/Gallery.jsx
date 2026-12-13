@@ -3,27 +3,27 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const IMAGES = [
   {
-    src: "/images/galeria-03-real.jpg",
+    src: "/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/galeria-03-real.jpg",
     alt: "Luz UV revelando colônias de bactérias no tatame",
   },
   {
-    src: "/images/galeria-01-real.jpg",
+    src: "/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/galeria-01-real.jpg",
     alt: "Jovem com lesão de pele por micose no vestiário",
   },
   {
-    src: "/images/galeria-02-real.jpg",
+    src: "/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/galeria-02-real.jpg",
     alt: "Criança deitada no tatame suado",
   },
   {
-    src: "/images/galeria-04-real.jpg",
+    src: "/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/galeria-04-real.jpg",
     alt: "Contaminação invisível no tatame",
   },
   {
-    src: "/images/galeria-05-real.jpg",
+    src: "/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/galeria-05-real.jpg",
     alt: "Pano com desinfetante espalhando bactérias",
   },
   {
-    src: "/images/galeria-06-real.jpg",
+    src: "/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/galeria-06-real.jpg",
     alt: "Dojo blindado com tatame higienizado e crianças treinando",
   },
 ];

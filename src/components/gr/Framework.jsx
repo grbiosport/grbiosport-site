@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 const PILLARS = [
   {
     phase: "FASE 01",
-    image: "/images/fase-01-real.jpg",
+    image: "/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/fase-01-real.jpg",
     alt: "Auditoria e Diagnóstico Sanitário",
     title: "Auditoria & Diagnóstico Sanitário",
     description:
@@ -13,7 +13,7 @@ const PILLARS = [
   },
   {
     phase: "FASE 02",
-    image: "/images/fase-02-real.jpg",
+    image: "/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/fase-02-real.jpg",
     alt: "Higienização Profunda Quaternária",
     title: "Higienização Profunda Quaternária",
     description:
@@ -22,7 +22,7 @@ const PILLARS = [
   },
   {
     phase: "FASE 03",
-    image: "/images/fase-03-real.jpg",
+    image: "/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/fase-03-real.jpg",
     alt: "Selo Oficial e Blindagem de Imagem",
     title: "Selo Oficial & Blindagem de Imagem",
     description:
