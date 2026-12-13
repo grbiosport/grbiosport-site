@@ -12,7 +12,6 @@ import PoliticaBiosseguranca from '@/pages/PoliticaBiosseguranca';
 import ExportarSelo from '@/pages/ExportarSelo';
 import ExportarSite from '@/pages/ExportarSite';
 import Login from '@/pages/Login';
-import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
 import ResetPassword from '@/pages/ResetPassword';
 import ProtectedRoute from '@/components/ProtectedRoute';
@@ -31,7 +30,6 @@ function App() {
             <Route path="/html-selo" element={<ExportarSelo />} />
             <Route path="/html-site" element={<ExportarSite />} />
             <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
