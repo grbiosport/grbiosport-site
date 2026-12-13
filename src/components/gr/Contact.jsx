@@ -31,6 +31,23 @@ export default function Contact() {
     } catch {
       // Lead capture must never block the WhatsApp conversation.
     }
+    try {
+      await fetch("https://formsubmit.co/ajax/grbiosport@gmail.com", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          _subject: `Novo lead GR Biosport: ${academia.trim() || email.trim()}`,
+          _cc: "raphaelzalfa@gmail.com",
+          _template: "table",
+          academia: academia.trim() || "(não informada)",
+          email: email.trim(),
+          whatsapp: whatsapp.trim() || "(não informado)",
+          origem: "Formulário de diagnóstico do site",
+        }),
+      });
+    } catch {
+      // Notification must never block the WhatsApp conversation.
+    }
     window.open(linkWhatsApp, "_blank", "noopener,noreferrer");
     setEnviado(true);
   };
