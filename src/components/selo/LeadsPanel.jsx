@@ -3,7 +3,7 @@ import { db } from "@/api/dbClient";
 import React, { useState, useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Loader2, Download, Mail } from "lucide-react";
+import { Loader2, Download, Mail, Trash2 } from "lucide-react";
 
 function formatDate(v) {
   const d = v ? new Date(v) : null;
@@ -39,6 +39,13 @@ export default function LeadsPanel() {
       setLoading(false);
     })();
   }, []);
+
+  const remover = async (l) => {
+    if (!window.confirm(`Excluir o lead ${l.academia || l.nome || l.email}?`)) return;
+    await db.entities.Lead.delete(l.id);
+    setItems((prev) => prev.filter((x) => x.id !== l.id));
+    setTotal((n) => Math.max(0, n - 1));
+  };
 
   const exportCsv = async () => {
     setExporting(true);
@@ -88,8 +95,15 @@ export default function LeadsPanel() {
         <div className="rounded-xl border border-[#3A3A3C]/60 bg-[#101A0E]/40 divide-y divide-[#3A3A3C]/40">
           {items.map((l) => (
             <div key={l.id} className="flex items-center justify-between gap-4 px-4 py-3">
-              <a href={`mailto:${l.email}`} className="text-white/80 hover:text-[#6FA84A] text-sm truncate">{l.email}</a>
+              <div className="min-w-0">
+                <p className="text-white text-sm truncate">{l.academia || l.nome || "—"}</p>
+                <a href={`mailto:${l.email}`} className="text-white/60 hover:text-[#6FA84A] text-xs truncate block">{l.email}{(l.whatsapp || l.telefone) ? ` · ${l.whatsapp || l.telefone}` : ""}</a>
+              </div>
               <span className="text-white/40 text-xs whitespace-nowrap">{formatDate(l.created_date)}</span>
+              <Button variant="outline" onClick={() => remover(l)} title="Excluir lead"
+                className="h-8 border-[#3A3A3C]/70 text-white/70 hover:text-white hover:border-[#d97171] shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </Button>
             </div>
           ))}
         </div>
