@@ -33,8 +33,11 @@ function calcular(f, p) {
   const visitas = score <= 30 ? 2 : score <= 60 ? 3 : 5;
   const risco = score <= 30 ? "Baixo" : score <= 60 ? "Moderado" : score <= 90 ? "Alto" : "Crítico";
   const minutos = area * Number(p.min_m2);
-  const litros = (area * Number(p.ml_m2)) / 1000;
-  const custo = (minutos / 60) * Number(p.valor_hora) + litros * Number(p.preco_litro) + Number(p.deslocamento);
+  const litros = (area * (Number(p.detergente_ml) + Number(p.quaternario_ml))) / 1000;
+  const maoObra = (minutos / 60) * Number(p.valor_hora) * Number(p.equipe || 1);
+  const produtos = (area * Number(p.detergente_ml) / 1000) * Number(p.detergente_preco)
+    + (area * Number(p.quaternario_ml) / 1000) * Number(p.quaternario_preco);
+  const custo = maoObra + produtos + Number(p.deslocamento);
   const precoVisita = custo * (1 + Number(p.margem) / 100);
   const contrato = precoVisita * visitas * 4.33;
   return { score, plano, visitas, risco, minutos, litros, custo, precoVisita, contrato };
@@ -45,7 +48,7 @@ const EMPTY = {
   odor: "Leve", manchas: "Poucas", umidade: "Não", sujeira_placas: "Pouca",
   ventilacao: "Boa", treino_infantil: "Não",
 };
-const PARAM_DEFAULT = { valor_hora: 60, preco_litro: 38, deslocamento: 45, margem: 40, min_m2: 1.2, ml_m2: 25 };
+const PARAM_DEFAULT = { valor_hora: 60, equipe: 2, deslocamento: 0, margem: 40, min_m2: 1.2, detergente_preco: 25, detergente_ml: 15, quaternario_preco: 60, quaternario_ml: 10 };
 
 export default function DiagnosticoPanel() {
   const [form, setForm] = useState(EMPTY);
@@ -93,9 +96,11 @@ export default function DiagnosticoPanel() {
   const salvarParams = async () => {
     try {
       await db.entities.ParametrosPreco.update(1, {
-        valor_hora: Number(params.valor_hora), preco_litro: Number(params.preco_litro),
+        valor_hora: Number(params.valor_hora), equipe: Number(params.equipe),
         deslocamento: Number(params.deslocamento), margem: Number(params.margem),
-        min_m2: Number(params.min_m2), ml_m2: Number(params.ml_m2),
+        min_m2: Number(params.min_m2),
+        detergente_preco: Number(params.detergente_preco), detergente_ml: Number(params.detergente_ml),
+        quaternario_preco: Number(params.quaternario_preco), quaternario_ml: Number(params.quaternario_ml),
       });
       setMsg("Parâmetros salvos ✅");
     } catch (e) { setMsg("Erro: " + (e.message || e)); }
@@ -172,8 +177,10 @@ td:last-child{text-align:right;color:#fff}
 
       {showParams && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5 border border-[#3A3A3C]/50 rounded-lg p-4">
-          {[["valor_hora", "Valor da hora (R$)"], ["preco_litro", "Produto (R$/L)"], ["deslocamento", "Deslocamento (R$)"],
-            ["margem", "Margem (%)"], ["min_m2", "Minutos por m²"], ["ml_m2", "Produto (mL/m²)"]].map(([k, label]) => (
+          {[["valor_hora", "Valor da hora por pessoa (R$)"], ["equipe", "Pessoas na equipe"], ["deslocamento", "Deslocamento (R$, opcional)"],
+            ["margem", "Margem (%)"], ["min_m2", "Minutos por m²"],
+            ["detergente_preco", "Detergente (R$/L)"], ["detergente_ml", "Detergente (mL/m²)"],
+            ["quaternario_preco", "Quaternário 5ª geração (R$/L)"], ["quaternario_ml", "Quaternário (mL/m²)"]].map(([k, label]) => (
             <div key={k}>
               <Label className="text-white/60 text-xs">{label}</Label>
               <Input type="number" inputMode="decimal" value={params[k]}
