@@ -56,7 +56,7 @@ export default function Footer() {
                   </a>
                 ))}
               </div>
-              <p className="text-white/40 text-xs mt-2">Seg a Sáb · 8h às 18h</p>
+              <p className="text-white/40 text-xs mt-2">Atendimento sob agendamento</p>
               <p className="text-white/40 text-xs mt-1">Rio de Janeiro, Brasil</p>
               <Link to="/login?returnTo=%2Fadmin%2Fselos" className="inline-flex items-center gap-1.5 text-white/40 hover:text-[#6FA84A] transition-colors text-xs mt-4">
                 <Lock className="w-3 h-3" />Área do Operador
