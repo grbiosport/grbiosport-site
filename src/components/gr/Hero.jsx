@@ -37,7 +37,7 @@ export default function Hero({ onOpenMenu }) {
 
       <header className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-6 md:px-12 py-6">
         <div className="flex items-center gap-3">
-          <Logo size={52} />
+          <span className="hidden sm:block"><Logo size={76} /></span><span className="sm:hidden"><Logo size={56} /></span>
           <div>
             <p className="italic font-black tracking-tight text-2xl md:text-3xl leading-none text-white">
               GR <span className="text-[#6FA84A]">BIO</span>SPORT
