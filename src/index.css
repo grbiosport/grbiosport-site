@@ -238,3 +238,36 @@ body.gr-biosport {
   -webkit-text-fill-color: transparent;
   animation: gr-shimmer 6s linear infinite;
 }
+
+/* ===== GR glass (site novo) — login, painel e selo público: só estilo ===== */
+.gr-glass{
+  background:
+    radial-gradient(60rem 34rem at 85% -10%, rgba(111,168,74,.28), transparent 60%),
+    radial-gradient(48rem 30rem at -10% 110%, rgba(77,124,51,.22), transparent 60%),
+    linear-gradient(180deg,#0A140C 0%,#0D1A0F 55%,#08100A 100%);
+  color:#fff;
+}
+.gr-glass-card{
+  background:linear-gradient(150deg,rgba(255,255,255,.10),rgba(255,255,255,.045) 46%,rgba(111,168,74,.10));
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 24px 60px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.22);
+  backdrop-filter:blur(14px) saturate(150%);
+  -webkit-backdrop-filter:blur(14px) saturate(150%);
+}
+.gr-glass-header{
+  background:linear-gradient(150deg,rgba(255,255,255,.08),rgba(255,255,255,.03));
+  backdrop-filter:blur(14px) saturate(150%);
+  -webkit-backdrop-filter:blur(14px) saturate(150%);
+  position:sticky; top:0; z-index:30;
+}
+.gr-glass input,.gr-glass select,.gr-glass textarea{min-height:2.75rem}
+.gr-glass button,.gr-glass a{min-height:2.5rem}
+@media (max-width:760px){
+  .gr-glass-card,.gr-glass-header{backdrop-filter:blur(8px) saturate(140%);-webkit-backdrop-filter:blur(8px) saturate(140%)}
+}
+.gr-glass [class*="101A0E"],.gr-glass [class*="0B1F3A"]{
+  background:linear-gradient(150deg,rgba(255,255,255,.09),rgba(255,255,255,.04) 46%,rgba(111,168,74,.09))!important;
+  border-color:rgba(255,255,255,.16)!important;
+  backdrop-filter:blur(12px) saturate(150%);
+  -webkit-backdrop-filter:blur(12px) saturate(150%);
+}

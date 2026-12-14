@@ -1,3 +1,4 @@
+import React, { Suspense } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -7,7 +8,7 @@ import { AuthProvider } from '@/lib/AuthContext';
 import ScrollToTop from './components/ScrollToTop';
 import Home from '@/pages/Home';
 import Selo from '@/pages/Selo';
-import AdminSelo from '@/pages/AdminSelo';
+const AdminSelo = React.lazy(() => import('@/pages/AdminSelo'));
 import PoliticaBiosseguranca from '@/pages/PoliticaBiosseguranca';
 import ExportarSelo from '@/pages/ExportarSelo';
 import ExportarSite from '@/pages/ExportarSite';
@@ -34,7 +35,7 @@ function App() {
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
               <Route element={<AdminRoute />}>
-                <Route path="/admin/selos" element={<AdminSelo />} />
+                <Route path="/admin/selos" element={<Suspense fallback={null}><AdminSelo /></Suspense>} />
               </Route>
             </Route>
             <Route path="*" element={<PageNotFound />} />
