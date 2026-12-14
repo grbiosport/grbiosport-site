@@ -368,8 +368,8 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
        aprovado. O canvas é fixo na tela inteira, então a presença
        acompanha a rolagem do prólogo ao rodapé. */
     var count=desk
-      ?clamp(Math.round(area/14000),85,135)
-      :clamp(Math.round(area/26000),26,44);
+      ?clamp(Math.round(area/23333),51,81)
+      :clamp(Math.round(area/43333),16,26); /* ~40% menos que a versao anterior */
     motes=[];
     for(var i=0;i<count;i++){
       var pick=Math.random();
@@ -377,12 +377,12 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
         x:Math.random()*W,
         y:Math.random()*H,
         r:desk?1.3+Math.random()*2.3:.9+Math.random()*2.1,
-        rise:desk?6+Math.random()*12:7+Math.random()*15, /* subida lenta, px/s */
+        rise:desk?4+Math.random()*7:4.5+Math.random()*9, /* subida bem lenta, px/s */
         sway:6+Math.random()*16,           /* amplitude do balanço */
-        swaySpeed:.25+Math.random()*.55,
+        swaySpeed:.18+Math.random()*.4,
         phase:Math.random()*Math.PI*2,
         twinkle:.5+Math.random()*1.1,
-        alpha:desk?.38+Math.random()*.3:.22+Math.random()*.34,
+        alpha:desk?.26+Math.random()*.22:.18+Math.random()*.26,
         img:desk
           ?spritesDesk[pick<.32?0:(pick<.78?1:2)]
           :sprites[pick<.55?0:(pick<.82?1:(pick<.937?2:3))]
@@ -410,7 +410,7 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
       var a=mqMobile.matches
         ?m.alpha*(0.72+0.28*Math.sin(t*m.twinkle+m.phase*2))
         :m.alpha*(0.84+0.16*Math.sin(t*m.twinkle+m.phase*2));
-      var d=m.r*(mqMobile.matches?6.5:7.9); /* diâmetro do sprite */
+      var d=m.r*(mqMobile.matches?6:6.8); /* diâmetro do sprite, mais sutil */
       ctx.globalAlpha=a;
       ctx.drawImage(m.img,x-d/2,m.y-d/2,d,d);
     }
@@ -858,7 +858,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
     if(g){g.drawImage(macro,0,0,192,192);macroSoft=c;}
     ensureLoop();
   };
-  macro.src="__GRIMG_78190a6cd1__";
+  macro.src="__GRIMG_78190a6cd2__"; /* cache-bust: nome novo p/ nao servir a macro antiga do cache */
   if(macro.decode)macro.decode().catch(function(){});
 
   /* poeira fotográfica: sprite radial macio, reutilizado em bokeh */
@@ -961,10 +961,10 @@ document.querySelectorAll(".faq details").forEach(function(det){
       lens.vx+=(stiff*(lens.tx-lens.x)-damp*lens.vx)*h;
       lens.vy+=(stiff*(lens.ty-lens.y)-damp*lens.vy)*h;
       lens.x+=lens.vx*h;lens.y+=lens.vy*h;
-      /* lente proporcional à tela nos dois casos: celular até 68 de
-         raio; desktop 8,8% da largura (Ø~254 em 1440, Ø~296 em
-         1920) — bem longe da lupa enorme da foto */
-      var baseR=desk?clamp(W*.088,104,148):clamp(W*.175,54,68);
+      /* lente menor a pedido do Raphael: desktop ~20% menor que a
+         anterior (7% da largura, Ø~202 em 1440, teto Ø236);
+         celular bem menor, raio máximo de 42px */
+      var baseR=desk?clamp(W*.070,83,118):clamp(W*.108,30,42);
       var rT=baseR*clamp(easeOutBack(intensity,1.05),0,1.05);
       if(desk)rT*=1+.02*Math.sin(time*.6); /* respiro lento do vidro */
       lens.vr+=((desk?38:46)*(rT-lens.r)-(desk?9.6:11.8)*lens.vr)*h;
@@ -1039,7 +1039,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
     }
     /* poeira em bokeh flutuando dentro da lente, na escala dela:
        lente menor no celular, poeira proporcionalmente menor */
-    var dustScale=clamp(lens.r/120,.55,1.15);
+    var dustScale=clamp(lens.r/120,.35,1.15);
     for(var j=0;j<dust.length;j++){
       var p=dust[j],
           ang=p.a+time*.02,
@@ -1087,7 +1087,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
 
   function pointAt(e){
     var r=scene.getBoundingClientRect();
-    var mx2=mqMobile.matches?76:150;
+    var mx2=mqMobile.matches?48:124;
     lens.tx=clamp(e.clientX-r.left,mx2,Math.max(mx2,W-mx2));
     /* a lente vive sobre o piso: mesmo apontando para a parede,
        ela desliza pela faixa do tatame */
