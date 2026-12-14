@@ -33,13 +33,13 @@ export default function ForgotPassword() {
       title="Esqueci minha senha"
       subtitle="Vamos enviar um link para você criar uma nova senha"
       footer={
-        <Link to="/login" className="text-primary font-medium hover:underline">
+        <Link to="/login" className="text-[#8fd35f] font-medium hover:text-[#a8e884] hover:underline">
           <ArrowLeft className="w-3 h-3 inline mr-1" />Voltar para o login
         </Link>
       }
     >
       {sent ? (
-        <p className="text-sm text-foreground text-center">
+        <p className="text-sm leading-relaxed text-white/90 text-center">
           Se existir uma conta com esse e-mail, você vai receber um link para redefinir a senha em instantes. Confira também o spam.
         </p>
       ) : (
@@ -61,7 +61,7 @@ export default function ForgotPassword() {
               />
             </div>
           </div>
-          <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
+          <Button type="submit" className="w-full h-12 font-bold text-base bg-[#4D7C33] hover:bg-[#5f9c3e] text-white" disabled={loading}>
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />

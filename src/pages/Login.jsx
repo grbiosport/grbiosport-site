@@ -40,7 +40,7 @@ export default function Login() {
       subtitle="Acesso restrito à equipe GR Biosport"
     >
       {error && (
-        <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+        <div className="mb-4 p-3 rounded-lg bg-red-500/15 border border-red-400/40 text-red-200 text-sm">
           {error}
         </div>
       )}

@@ -246,7 +246,29 @@ body.gr-biosport {
     radial-gradient(48rem 30rem at -10% 110%, rgba(77,124,51,.22), transparent 60%),
     linear-gradient(180deg,#0A140C 0%,#0D1A0F 55%,#08100A 100%);
   color:#fff;
+  /* Tokens escuros: sem isto, text-foreground/text-primary/text-muted
+     do tema claro renderizam preto sobre o glass escuro (ilegível). */
+  --background:120 30% 5%;
+  --foreground:0 0% 98%;
+  --card:120 25% 8%;
+  --card-foreground:0 0% 98%;
+  --popover:120 25% 8%;
+  --popover-foreground:0 0% 98%;
+  --primary:96 45% 62%;
+  --primary-foreground:120 40% 8%;
+  --secondary:120 15% 16%;
+  --secondary-foreground:0 0% 98%;
+  --muted:120 15% 16%;
+  --muted-foreground:100 12% 78%;
+  --accent:120 15% 18%;
+  --accent-foreground:0 0% 98%;
+  --destructive:0 72% 68%;
+  --destructive-foreground:0 0% 100%;
+  --border:120 10% 26%;
+  --input:120 10% 26%;
+  --ring:96 45% 55%;
 }
+.gr-glass ::placeholder{color:rgba(255,255,255,.45)}
 .gr-glass-card{
   background:linear-gradient(150deg,rgba(255,255,255,.10),rgba(255,255,255,.045) 46%,rgba(111,168,74,.10));
   border:1px solid rgba(255,255,255,.16);

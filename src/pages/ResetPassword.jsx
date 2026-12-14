@@ -42,7 +42,7 @@ export default function ResetPassword() {
       subtitle="Digite sua nova senha abaixo"
     >
       {error && (
-        <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+        <div className="mb-4 p-3 rounded-lg bg-red-500/15 border border-red-400/40 text-red-200 text-sm">
           {error}
         </div>
       )}
@@ -80,7 +80,7 @@ export default function ResetPassword() {
             />
           </div>
         </div>
-        <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
+        <Button type="submit" className="w-full h-12 font-bold text-base bg-[#4D7C33] hover:bg-[#5f9c3e] text-white" disabled={loading}>
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
