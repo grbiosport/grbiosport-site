@@ -577,9 +577,9 @@ body.ready .scanline{animation:scanSweep 1.7s cubic-bezier(.45,0,.2,1) .3s both}
   .topnav a.contact-link i{animation:none}
 }
 
-/* celular: sem véu de luz nem elástico nas pontas da página */
+/* celular: sem véu de luz; pull-to-refresh liberado no topo */
 @media(max-width:760px){
-  html,body{overscroll-behavior-y:none}
+  html,body{overscroll-behavior-y:auto}
   .scene::after{display:none}
   .mega{opacity:.5}
 }
