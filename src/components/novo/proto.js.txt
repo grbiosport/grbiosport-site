@@ -780,6 +780,109 @@ document.querySelectorAll(".faq details").forEach(function(det){
   });
 })();
 
+/* ================= carrossel das amostras =================
+   Um card por vez com peek do próximo: swipe/arrastar nativo com
+   scroll-snap, setas e indicadores, e auto-avanço suave só com a
+   seção na tela — pausa ao interagir, no hover/foco e para quem
+   prefere movimento reduzido. Sem JS, continua rolável na mão. */
+(function(){
+  var track=document.getElementById("riskTrack");
+  if(!track)return;
+  var cards=[].slice.call(track.querySelectorAll(".risk")),
+      dotsBox=document.getElementById("riskDots"),
+      current=document.getElementById("riskCurrent"),
+      prev=document.getElementById("riskPrev"),next=document.getElementById("riskNext"),
+      wrap=document.getElementById("riskCarousel"),
+      active=0,visible=false,hovering=false,focused=false,
+      pauseUntil=0,timer=null,dragging=false;
+  cards.forEach(function(card,i){
+    card.setAttribute("role","group");
+    card.setAttribute("aria-roledescription","amostra");
+    card.setAttribute("aria-label",(i+1)+" de "+cards.length);
+    var d=document.createElement("button");
+    d.type="button";d.setAttribute("aria-label","Ir para a amostra "+(i+1));
+    d.innerHTML="<i aria-hidden=\"true\"></i>";
+    d.addEventListener("click",function(){goTo(i,true);});
+    dotsBox.appendChild(d);
+  });
+  var dots=[].slice.call(dotsBox.children);
+  function step(){return cards.length>1?cards[1].offsetLeft-cards[0].offsetLeft:track.clientWidth;}
+  function paint(){
+    cards.forEach(function(c,i){c.classList.toggle("is-active",i===active);});
+    dots.forEach(function(d,i){
+      d.classList.toggle("on",i===active);
+      if(i===active)d.setAttribute("aria-current","true");else d.removeAttribute("aria-current");
+    });
+    current.textContent=("0"+(active+1)).slice(-2);
+  }
+  function goTo(i,user){
+    active=((i%cards.length)+cards.length)%cards.length;
+    if(user)pauseUntil=Date.now()+14000;
+    track.scrollTo({left:cards[active].offsetLeft-cards[0].offsetLeft,
+      behavior:reduced?"auto":"smooth"});
+    paint();schedule();
+  }
+  function schedule(){
+    clearTimeout(timer);
+    if(reduced||!visible)return;
+    var wait=Math.max(6000,pauseUntil-Date.now());
+    timer=setTimeout(function(){
+      if(visible&&!hovering&&!focused&&!dragging&&!document.hidden&&Date.now()>=pauseUntil){
+        goTo(active+1,false);
+      }else{schedule();}
+    },wait);
+  }
+  var ticking=false;
+  track.addEventListener("scroll",function(){
+    if(ticking)return;ticking=true;
+    requestAnimationFrame(function(){
+      ticking=false;
+      var i=clamp(Math.round(track.scrollLeft/step()),0,cards.length-1);
+      if(i!==active){active=i;paint();}
+    });
+  },{passive:true});
+  prev.addEventListener("click",function(){goTo(active-1,true);});
+  next.addEventListener("click",function(){goTo(active+1,true);});
+  track.addEventListener("keydown",function(e){
+    if(e.key==="ArrowRight"){e.preventDefault();goTo(active+1,true);}
+    if(e.key==="ArrowLeft"){e.preventDefault();goTo(active-1,true);}
+  });
+  /* arrastar com o mouse no desktop (o toque já rola nativo) */
+  var startX=0,startLeft=0,moved=false;
+  track.addEventListener("pointerdown",function(e){
+    if(e.pointerType!=="mouse")return;
+    dragging=true;moved=false;startX=e.clientX;startLeft=track.scrollLeft;
+    track.classList.add("dragging");pauseUntil=Date.now()+14000;
+    try{track.setPointerCapture(e.pointerId);}catch(_){}
+  });
+  track.addEventListener("pointermove",function(e){
+    if(!dragging)return;
+    var dx=e.clientX-startX;
+    if(Math.abs(dx)>4)moved=true;
+    track.scrollLeft=startLeft-dx;
+  });
+  function endDrag(){
+    if(!dragging)return;
+    dragging=false;track.classList.remove("dragging");
+    if(moved)goTo(Math.round(track.scrollLeft/step()),true);
+  }
+  track.addEventListener("pointerup",endDrag);
+  track.addEventListener("pointercancel",endDrag);
+  ["touchstart","wheel"].forEach(function(ev){
+    track.addEventListener(ev,function(){pauseUntil=Date.now()+14000;schedule();},{passive:true});
+  });
+  wrap.addEventListener("pointerenter",function(){hovering=true;});
+  wrap.addEventListener("pointerleave",function(){hovering=false;schedule();});
+  wrap.addEventListener("focusin",function(){focused=true;});
+  wrap.addEventListener("focusout",function(){focused=false;schedule();});
+  if("IntersectionObserver" in window){
+    new IntersectionObserver(function(entries){
+      visible=entries[0].isIntersecting;schedule();
+    },{threshold:.3}).observe(wrap);
+  }else{visible=true;}
+  paint();schedule();
+})();
+
 /* revelar ao rolar, com rede de segurança */
 var revealEls=document.querySelectorAll(".reveal");
 function revealAll(){revealEls.forEach(function(el){el.classList.add("in");});}
