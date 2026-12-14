@@ -23,7 +23,7 @@ const PROTOCOLO_LONA =
 
 const EMPTY_FORM = {
   academia: "", professor: "", whatsapp: "", email: "", bairro: "",
-  cidade: "Rio de Janeiro", tipo_piso: "", area_estimada: "", origem: "",
+  cidade: "Rio de Janeiro", tipo_piso: "Tatame de lona/vinil", area_estimada: "", origem: "",
   status: "a_contatar", ultimo_contato: "", proximo_passo: "",
   proximo_passo_data: "", observacoes: "",
 };
@@ -357,7 +357,7 @@ export default function ProspeccaoPanel({ onAcademiaCriada }) {
                 <Input value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} className={inputCls} />
               </Field>
               <Field label="Tipo de piso">
-                <Input value={form.tipo_piso} onChange={(e) => setForm({ ...form, tipo_piso: e.target.value })} placeholder="Lona de vinil, EVA..." className={inputCls} />
+                <Input value={form.tipo_piso} onChange={(e) => setForm({ ...form, tipo_piso: e.target.value })} placeholder="Tatame de lona/vinil (padrão), EVA..." className={inputCls} />
               </Field>
               <Field label="Área estimada (m²)">
                 <Input type="number" min="0" value={form.area_estimada} onChange={(e) => setForm({ ...form, area_estimada: e.target.value })} className={inputCls} />
