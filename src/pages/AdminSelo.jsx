@@ -174,19 +174,19 @@ export default function AdminSelo() {
   };
 
   return (
-    <div className="gr-glass min-h-screen text-white">
+    <div className="gr-glass min-h-screen text-white pt-3">
       {/* Header */}
-      <header className="gr-glass-header max-w-5xl mx-3 md:mx-auto mt-3">
-        <div className="px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <Logo size={40} />
+      <header className="gr-glass-header max-w-5xl mx-3 md:mx-auto">
+        <div className="px-2.5 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <Logo size={34} />
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-light tracking-tight whitespace-nowrap">Painel do Operador</h1>
+              <h1 className="text-[13px] leading-tight sm:text-lg font-light tracking-tight whitespace-nowrap">Painel do Operador</h1>
               <p className="hidden sm:block text-white/40 text-xs whitespace-nowrap">GR Biosport · Selos e QR Code</p>
             </div>
           </div>
-          <Button onClick={openNew} className="shrink-0 rounded-full px-3 sm:px-4 text-sm whitespace-nowrap bg-[#4D7C33] hover:bg-[#6FA84A] text-white">
-            <Plus className="w-4 h-4 mr-1 sm:mr-2" />Nova Academia
+          <Button onClick={openNew} className="shrink-0 rounded-full px-2.5 sm:px-4 h-9 sm:h-10 text-xs sm:text-sm whitespace-nowrap bg-[#4D7C33] hover:bg-[#6FA84A] text-white">
+            <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1 sm:mr-2" />Nova Academia
           </Button>
         </div>
       </header>

@@ -287,6 +287,8 @@ body.gr-biosport {
   -webkit-backdrop-filter:blur(14px) saturate(150%);
   position:sticky; top:.75rem; z-index:40;
 }
+/* Sem faixa branca acima da pílula: fundo escuro atrás do respiro do topo. */
+body:has(.gr-glass){background:#08100A}
 .gr-glass input,.gr-glass select,.gr-glass textarea{min-height:2.75rem}
 .gr-glass button,.gr-glass a{min-height:2.5rem}
 @media (max-width:760px){
