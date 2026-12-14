@@ -1217,128 +1217,36 @@ footer{padding:0 0 calc(1.4rem + max(env(safe-area-inset-bottom,0px),var(--botto
 
 /* ---------- a viagem na primeira imagem: zoom espacial ----------
    Tocar na foto do prólogo (ou no chip) acelera a própria imagem
-   em push-in exponencial rumo a um ponto da emenda da lona, com
-   rastros radiais de velocidade nas bordas, cruzando para a lona
-   vinílica e pousando no organismo macro a ×400. Só transform e
-   opacity, reaproveitando as duas imagens que a lupa já carregava
-   — nenhum asset novo, nenhum vídeo: é por isso que não pesa.
-   A lupa continua passeando em repouso discreto a ×1 e some
-   durante o mergulho; quem viaja agora é a foto inteira.
-   As variáveis --hero-* são escritas pelo rAF da viagem; os
-   !important vencem o transform que o filme escreve na imagem
-   durante a rolagem e o push-in de entrada do celular. */
-#top{--hero-ui:0;--base-tx:0px;--base-ty:0px;--base-s:1.09;--base-op:1;
-  --lona-s:1.05;--lona-op:0;--macro-s:.62;--macro-op:0;--macro-tx:0px;
-  --macro-ty:0px;--macro-soft-op:0;--cam-x:0px;--cam-y:0px;--cam-r:0deg;
-  --speed-op:0;--speed-s:1;--speed-r:0deg;--vig-op:0;--lens-op:1;
-  --mag-op:0;--mag-s:.92;--target-op:1;--target-s:1;
-  --chroma-op:0;--chroma-x:0px;--flash-op:0;--bar-s:0;
-  --pulse-op:0;--pulse-s:.2;--pulse-x:64%;--pulse-y:76%;
+   em push-in exponencial rumo a um ponto da emenda da lona,
+   cruzando para a lona vinílica e pousando no organismo macro
+   a ×400. A viagem inteira mora numa superfície única de canvas
+   (#heroDiveCanvas): foto, lona e macro são bitmaps
+   pré-decodificados, desenhados com drawImage recortado em
+   torno do MESMO ponto focal, em escala exponencial contínua e
+   crossfade dentro do próprio canvas — nenhum elemento troca de
+   tamanho, máscara ou camada no meio do zoom. Era essa troca de
+   camadas DOM de tamanhos diferentes (foto 16:9, lona e macro
+   quadradas, cada uma com seu transform/máscara) que picotava.
+   Rastros de velocidade, vinheta, clarão, halo e onda de choque
+   também são desenhados no mesmo canvas; em DOM sobram só o
+   contador, os rótulos, a frase e as barras, escritos direto no
+   elemento (sem variáveis CSS por frame invalidando a subárvore).
+   O canvas nasce fixo atrás do cartão, do numeral e da lente
+   (z-index 1): o primeiro frame reproduz a foto exatamente onde
+   ela já estava e a janela de desenho se expande da cena para a
+   tela inteira conforme o cartão some — sem salto de tamanho. */
+#top{--hero-ui:0;--lens-op:1;--mag-op:0;--mag-s:.92;
+  --target-op:1;--target-s:1;--bar-s:0;
   --stage-op:0;--stage-y:12px;--phrase-op:0;--phrase-y:26px;
-  --glow-op:0;--odo-dec-op:1;--backdrop-op:0;--backdrop-s:1.12}
+  --odo-dec-op:1}
 #top .scene{cursor:zoom-in}
 #top.hero-deep .scene{cursor:zoom-out}
-#top .scene img.hero-layer{position:absolute;inset:0;width:100%;height:100%;
-  object-fit:cover;display:block;pointer-events:none;transition:none}
-#top .scene img.hero-lona{z-index:1;opacity:var(--lona-op) !important;
-  transform:translate3d(var(--cam-x),var(--cam-y),0) rotate(var(--cam-r))
-    scale(var(--lona-s)) !important;transform-origin:50% 58%;
-  -webkit-mask-image:radial-gradient(ellipse 88% 82% at 50% 52%,#000 62%,transparent 99%);
-  mask-image:radial-gradient(ellipse 88% 82% at 50% 52%,#000 62%,transparent 99%)}
-#top .scene img.hero-macro{z-index:1;opacity:var(--macro-op) !important;
-  transform:translate3d(calc(var(--macro-tx) + var(--cam-x)),
-      calc(var(--macro-ty) + var(--cam-y)),0) rotate(var(--cam-r))
-    scale(var(--macro-s)) !important;
-  transform-origin:48% 47%;
-  -webkit-mask-image:radial-gradient(ellipse 76% 66% at 50% 48%,#000 58%,transparent 98%);
-  mask-image:radial-gradient(ellipse 76% 66% at 50% 48%,#000 58%,transparent 98%)}
-/* cópia desfocada do macro (mesmo arquivo, já em cache): é ela que
-   faz a puxada de foco do pouso — nasce borrada por cima e some
-   conforme o foco crava, sem animar filter nenhum */
-#top .scene img.hero-macro-soft{z-index:1;opacity:var(--macro-soft-op) !important;
-  transform:translate3d(calc(var(--macro-tx) + var(--cam-x)),
-      calc(var(--macro-ty) + var(--cam-y)),0) rotate(var(--cam-r))
-    scale(calc(var(--macro-s)*1.035)) !important;
-  transform-origin:48% 47%;filter:blur(14px) saturate(1.25);
-  -webkit-mask-image:radial-gradient(ellipse 80% 70% at 50% 48%,#000 55%,transparent 98%);
-  mask-image:radial-gradient(ellipse 80% 70% at 50% 48%,#000 55%,transparent 98%)}
-#top.hero-dive-on .scene img.hero-base{transition:none !important;
-  opacity:var(--base-op) !important;
-  transform:translate3d(calc(var(--base-tx) + var(--cam-x)),
-      calc(var(--base-ty) + var(--cam-y)),0) rotate(var(--cam-r))
-    scale(var(--base-s)) !important;
-  transform-origin:50% 58% !important}
-/* will-change contido: só as camadas que realmente se movem em
-   tela cheia durante a viagem */
-#top.hero-dive-on .scene img.hero-base,
-#top.hero-dive-on .scene img.hero-lona,
-#top.hero-dive-on .scene img.hero-macro,
-#top.hero-dive-on .hero-speed,
-#top.hero-dive-on .hero-vignette,
-#top.hero-dive-on .hero-flash{will-change:transform,opacity;
-  backface-visibility:hidden}
+#heroDiveCanvas{position:fixed;inset:0;width:100%;height:100%;height:100dvh;
+  z-index:1;display:block;pointer-events:none;visibility:hidden}
+#top.hero-dive-on #heroDiveCanvas{visibility:visible}
 #top.hero-dive-on .scene::after,#top.hero-dive-on .scene::before{opacity:0}
 #top.hero-dive-on .grade{opacity:calc(1 - var(--hero-ui))}
 #top.hero-dive-on #microScope{opacity:var(--lens-op)}
-/* rastros radiais: linhas de velocidade fugindo do centro, como
-   o espaço passando — conic-gradient mascarado em anel, girando
-   e expandindo só por transform */
-.hero-speed{position:absolute;inset:-22%;z-index:3;pointer-events:none;
-  opacity:var(--speed-op);
-  transform:translate3d(0,0,0) scale(var(--speed-s)) rotate(var(--speed-r));
-  background:repeating-conic-gradient(from 0deg at 50% 46%,
-    transparent 0deg 5deg,rgba(29,92,16,.30) 5.6deg 6.6deg,
-    transparent 7.2deg 11deg,rgba(217,249,157,.42) 11.6deg 12.4deg,
-    transparent 13deg 18deg,rgba(255,255,255,.30) 18.5deg 19.1deg,
-    transparent 19.7deg 24deg);
-  -webkit-mask-image:radial-gradient(circle at 50% 46%,transparent 12%,#000 40%,transparent 76%);
-  mask-image:radial-gradient(circle at 50% 46%,transparent 12%,#000 40%,transparent 76%)}
-/* vinheta de velocidade: as bordas escurecem e o centro fica
-   aceso — o desfoque de borda sem custo de blur por frame */
-.hero-vignette{position:absolute;inset:0;z-index:3;pointer-events:none;
-  opacity:var(--vig-op);
-  background:radial-gradient(ellipse 62% 56% at 50% 46%,transparent 52%,
-    rgba(8,19,13,.38) 82%,rgba(8,19,13,.72) 100%)}
-/* fundo da viagem no celular: a foto do prólogo é só a faixa
-   superior e o cartão vive em fluxo abaixo dela — sem este
-   fundo, o meio do mergulho mostrava um vazio branco onde
-   estava o cartão. É a lona escurecida tomando a tela toda
-   enquanto as camadas cruzam; no desktop a cena já é tela
-   cheia e ele nem existe. */
-.hero-backdrop{display:none;pointer-events:none}
-/* partículas passando pela câmera: canvas leve só durante a
-   viagem — riscos radiais fugindo do ponto de mergulho na ida
-   e voltando para dentro na volta, como atravessar poeira
-   em velocidade espacial */
-#heroWarp{position:absolute;inset:0;width:100%;height:100%;z-index:3;
-  display:block;pointer-events:none;opacity:0}
-#top.hero-dive-on #heroWarp{opacity:1}
-/* aberração cromática sutil nas bordas em alta velocidade:
-   franjas lime e ciano opostas, só no anel externo da tela */
-.hero-chroma{position:absolute;inset:-2%;z-index:3;pointer-events:none;
-  opacity:var(--chroma-op);transform:translate3d(var(--chroma-x),0,0);
-  background:
-    radial-gradient(ellipse 72% 62% at 38% 50%,transparent 62%,rgba(163,230,53,.20) 88%,rgba(163,230,53,.34) 100%),
-    radial-gradient(ellipse 72% 62% at 62% 50%,transparent 62%,rgba(56,189,248,.14) 88%,rgba(56,189,248,.26) 100%);
-  -webkit-mask-image:radial-gradient(ellipse 68% 60% at 50% 48%,transparent 58%,#000 96%);
-  mask-image:radial-gradient(ellipse 68% 60% at 50% 48%,transparent 58%,#000 96%)}
-/* clarão de membrana: luz breve ao atravessar cada camada */
-.hero-flash{position:absolute;inset:0;z-index:3;pointer-events:none;
-  opacity:var(--flash-op);
-  background:radial-gradient(ellipse 58% 50% at 50% 46%,
-    rgba(247,254,231,.85),rgba(217,249,157,.38) 46%,transparent 74%)}
-/* halo vivo sobre o organismo já pousado: respira devagar */
-.hero-glow{position:absolute;inset:0;z-index:2;pointer-events:none;
-  opacity:var(--glow-op);mix-blend-mode:screen;
-  background:radial-gradient(ellipse 46% 38% at 50% 46%,
-    rgba(190,242,100,.34),rgba(101,163,13,.12) 52%,transparent 76%)}
-/* onda de choque: anel que expande no disparo e no pouso */
-.hero-pulse{position:absolute;z-index:4;left:var(--pulse-x);top:var(--pulse-y);
-  width:min(62vmin,560px);aspect-ratio:1;margin:0;border-radius:50%;
-  pointer-events:none;opacity:var(--pulse-op);
-  transform:translate3d(-50%,-50%,0) scale(var(--pulse-s));
-  border:2px solid rgba(217,249,157,.8);
-  box-shadow:0 0 34px rgba(163,230,53,.45),inset 0 0 34px rgba(163,230,53,.28)}
 /* barras de cinema da viagem: fecham na aceleração e assentam
    no pouso, emoldurando o organismo como um plano de filme */
 .hero-bar{position:absolute;left:0;right:0;height:7.5vh;z-index:6;
@@ -1461,32 +1369,12 @@ body.hero-dive-active .wa-fab::after{animation:none;box-shadow:none}
   .hero-mag .hero-mag-label{font-size:.54rem;letter-spacing:.2em}
   #top.hero-dive-on .prologue{transform:translateY(calc(var(--hero-ui)*22px))
     scale(calc(1 - var(--hero-ui)*.03)) !important}
-  /* no celular a foto do prólogo é só a faixa superior: durante
-     a viagem a lona e o macro tomam a tela inteira (fixed),
-     senão o mergulho terminava com metade da tela vazia onde
-     estava o cartão. Chip e contador ficam por cima, no lugar
+  /* no celular a foto do prólogo é só a faixa superior e o
+     cartão vive em fluxo abaixo dela: a janela do canvas nasce
+     do tamanho da cena (sem cobrir o cartão) e se expande para
+     a tela inteira enquanto ele some. Contador, rótulos, frase
+     e barras são fixed para acompanharem a viagem; o chip fica
      onde o dedo tocou. */
-  /* fluidez no celular: as camadas da viagem já nascem fixed e
-     invisíveis (opacity 0) — tocar na foto não muda layout nem
-     repinta a tela, só começa a mover transform/opacity.
-     Fora do caminho: máscaras radiais em tela cheia, blur do
-     rack-focus, aberração cromática e blend do halo — eram os
-     repaints por frame que faziam o zoom engasgar. A vinheta e
-     as barras continuam emoldurando o pouso. */
-  #top .scene img.hero-layer{position:fixed;inset:0;
-    width:100vw;height:100vh;height:100dvh;z-index:7;
-    -webkit-mask-image:none;mask-image:none}
-  #top .scene img.hero-macro-soft{display:none}
-  .hero-chroma,.hero-glow{display:none}
-  #top .hero-backdrop{display:block;position:fixed;inset:0;
-    z-index:6;opacity:var(--backdrop-op);pointer-events:none;
-    transform:translate3d(0,0,0) scale(var(--backdrop-s));
-    background:linear-gradient(180deg,rgba(8,19,13,.40),rgba(8,19,13,.70)),
-      url(__GRIMG_82aa771d32__) center/cover no-repeat}
-  #top.hero-dive-on .hero-backdrop{will-change:transform,opacity}
-  .hero-speed{position:fixed;inset:-14%;z-index:8}
-  .hero-vignette,#heroWarp,.hero-flash{position:fixed;inset:0;z-index:8}
-  .hero-pulse{position:fixed;z-index:8}
   .hero-bar{position:fixed;z-index:8;height:5.5vh}
   .hero-stage{position:fixed;z-index:10;left:1rem;top:auto;
     bottom:calc(6.4rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
@@ -1500,13 +1388,11 @@ body.hero-dive-active .wa-fab::after{animation:none;box-shadow:none}
   #top.hero-dive-on .micro-chip{z-index:11}
 }
 @media (prefers-reduced-motion:reduce){
-  .hero-layer,.hero-speed,.hero-vignette,.hero-target,.hero-mag,
-  #heroWarp,.hero-chroma,.hero-flash,.hero-glow,.hero-pulse,.hero-bar,
+  #heroDiveCanvas,.hero-target,.hero-mag,.hero-bar,
   .hero-stage,.hero-phrase{display:none !important}
   #top .scene{cursor:auto}
 }
 
-@media (prefers-reduced-motion:reduce){#motes{display:none}}
 
 /* ---------- celular: foto de capítulo com push-in elástico ----------
    Sem sticky e sem travar a rolagem nativa: quando o capítulo entra

@@ -1438,35 +1438,62 @@ document.querySelectorAll(".faq details").forEach(function(det){
    1) antecipação — a foto recua um fio, respira, o alvo na
       emenda incha: o estilingue antes do disparo;
    2) aceleração espacial — push-in exponencial rumo à emenda,
-      partículas passando pela câmera, rastros radiais, vinheta,
-      aberração cromática nas bordas e tremor leve de câmera;
+      partículas passando pela câmera, vinheta e tremor leve;
    3) camadas de escala atravessadas com rótulo discreto —
       tatame, emenda da lona, superfície da lona, biofilme,
       organismo — e o contador ×1 → ×400 como odômetro;
    4) desaceleração e pouso a ×400 com puxada de foco, o
       organismo vivo pulsando em tela cheia e a frase do plano;
    5) a volta pelo mesmo caminho, ao contrário.
-   O ritmo nunca é linear: lento no início, rápido no meio,
-   suave no pouso (curva por pontos de controle abaixo).
-   Só transform/opacity nas imagens que a página já tinha e um
-   canvas leve de partículas — nenhum asset novo, nenhum vídeo.
-   A lupa recolhe durante a viagem e volta a passear em repouso
-   quando ela termina. Toque de novo, Esc, rolar para longe ou
-   uma pausa de contemplação a ×400 trazem de volta. */
+
+   A otimização que acabou com o picote: a viagem inteira é
+   desenhada numa superfície única de canvas. Foto, lona e macro
+   são pré-decodificadas (createImageBitmap) em tempo ocioso,
+   antes do toque; as três compartilham o mesmo ponto focal na
+   tela e crescem em escala exponencial contínua, com crossfade
+   dentro do canvas — nenhum elemento DOM troca de tamanho,
+   máscara ou camada no meio do zoom (era isso que mostrava
+   imagens em tamanhos diferentes e picotava). Cada camada é
+   desenhada recortada à janela visível (drawImage com retângulo
+   de origem), então o custo por frame é o da tela, não o da
+   imagem ampliada. As bordas macias da lona e do macro são
+   máscaras assadas nos bitmaps uma única vez, sem máscara CSS
+   nem blur por frame; a puxada de foco é um bitmap reduzido
+   pré-renderizado. DPR limitado com orçamento de pixels
+   (celular ≤1,5). Em DOM sobram contador, rótulos, frase e
+   barras, escritos direto no elemento e só quando mudam —
+   nenhuma variável CSS por frame. A lupa recolhe durante a
+   viagem e volta a passear em repouso quando ela termina.
+   Toque de novo, Esc, rolar para longe ou uma pausa de
+   contemplação a ×400 trazem de volta. */
 (function heroDive(){
   var panel=document.getElementById("top"),
       scene=panel?panel.querySelector(".scene"):null,
+      canvas=document.getElementById("heroDiveCanvas"),
       chip=panel?panel.querySelector(".micro-chip"):null;
-  if(!panel||!scene||reduced)return;
-  var magLabel=panel.querySelector(".hero-mag-label"),
+  if(!panel||!scene||!canvas||reduced)return;
+  var ctx=canvas.getContext("2d",{alpha:true});
+  if(!ctx)return;
+  var baseImg=panel.querySelector(".hero-base"),
+      prologue=panel.querySelector(".prologue"),
+      mega=panel.querySelector(".mega"),
+      cue=panel.querySelector(".scroll-cue"),
+      grade=panel.querySelector(".grade"),
+      lensCv=document.getElementById("microScope"),
+      targetEl=panel.querySelector(".hero-target"),
+      bars=panel.querySelectorAll(".hero-bar"),
+      stageEl=panel.querySelector(".hero-stage"),
+      phraseEl=panel.querySelector(".hero-phrase"),
+      magEl=panel.querySelector(".hero-mag"),
+      magLabel=panel.querySelector(".hero-mag-label"),
+      trackEl=panel.querySelector(".hero-mag-track i"),
+      decEls=panel.querySelectorAll(".odo-dec,.odo-comma"),
       chipMag=chip?chip.querySelector(".micro-mag"):null,
       chipLabel=chip?chip.querySelector(".micro-label"):null,
       chipHint=chip?chip.querySelector(".micro-hint"):null,
       stageNum=panel.querySelector(".hero-stage-num"),
       stageName=panel.querySelector(".hero-stage-name"),
-      stageTicks=panel.querySelectorAll(".hero-stage-ticks i"),
-      warp=document.getElementById("heroWarp"),
-      wctx=warp?warp.getContext("2d"):null;
+      stageTicks=panel.querySelectorAll(".hero-stage-ticks i");
   /* tambores do odômetro: 0–9 e um 0 extra no fim para a
      virada do algarismo não rolar para trás */
   var odos=[];
@@ -1505,213 +1532,476 @@ document.querySelectorAll(".faq details").forEach(function(det){
     return clamp((2*u3-3*u2+1)*y0+(u3-2*u2+u)*h*m0+
       (-2*u3+3*u2)*y1+(u3-u2)*h*m1,-.035,1);
   }
+  function seg(e,a,b){return clamp((e-a)/(b-a),0,1);}
+  function ss(x){x=clamp(x,0,1);return x*x*x*(x*(x*6-15)+10);}
+  function gauss(e,c,w){var d=(e-c)/w;return Math.exp(-d*d);}
+
+  /* ---------- bitmaps pré-decodificados ---------- */
+  var mobile0=mqMobile.matches,
+      URLS={
+        base:mobile0?"__GRIMG_6f9a177131__":
+                     "__GRIMG_4bf0632b85__",
+        lona:(mobile0?"__GRIMG_82aa771d32__":
+                      "__GRIMG_f0e36504a7__")+"?v=2",
+        macro:(mobile0?"__GRIMG_86b63ab234__":
+                       "__GRIMG_556d9b9825__")+"?v=5"
+      },
+      srcs=null,ready=false,warmPromise=null,pending=false;
+  function loadImg(url){
+    return new Promise(function(resolve,reject){
+      var img=new Image();
+      img.decoding="async";
+      img.onload=function(){
+        if(img.decode)img.decode().then(function(){resolve(img);},
+          function(){resolve(img);});
+        else resolve(img);
+      };
+      img.onerror=reject;
+      img.src=url;
+    });
+  }
+  function toBitmap(img){
+    if(window.createImageBitmap){
+      return createImageBitmap(img).catch(function(){return img;});
+    }
+    return Promise.resolve(img);
+  }
+  /* máscara elíptica de borda macia assada no bitmap: a camada
+     nasce e morre dentro do canvas sem a borda do retângulo
+     aparecer, e sem máscara CSS recalculada por frame */
+  function masked(img,size,inner,ellipseY){
+    var c=document.createElement("canvas");
+    c.width=c.height=size;
+    var g=c.getContext("2d");
+    if(!g)return{src:img,w:img.naturalWidth,h:img.naturalHeight};
+    g.drawImage(img,0,0,size,size);
+    g.globalCompositeOperation="destination-in";
+    g.translate(size/2,size/2);g.scale(1,ellipseY);
+    var gr=g.createRadialGradient(0,0,0,0,0,size/2);
+    gr.addColorStop(0,"rgba(0,0,0,1)");
+    gr.addColorStop(inner,"rgba(0,0,0,1)");
+    gr.addColorStop(1,"rgba(0,0,0,0)");
+    g.fillStyle=gr;
+    g.beginPath();g.arc(0,0,size/2,0,7);g.fill();
+    return{src:c,w:size,h:size};
+  }
+  /* sprites radiais prontos: vinheta, clarão e halo são um
+     drawImage com alpha, nunca um gradiente novo por frame */
+  function radialSprite(stops){
+    var c=document.createElement("canvas");
+    c.width=c.height=512;
+    var g=c.getContext("2d"),
+        gr=g.createRadialGradient(256,256,0,256,256,256);
+    stops.forEach(function(st){gr.addColorStop(st[0],st[1]);});
+    g.fillStyle=gr;g.fillRect(0,0,512,512);
+    return c;
+  }
+  var vigSprite=radialSprite([[0,"rgba(8,19,13,0)"],
+        [.52,"rgba(8,19,13,0)"],[.82,"rgba(8,19,13,.38)"],
+        [1,"rgba(8,19,13,.72)"]]),
+      flashSprite=radialSprite([[0,"rgba(247,254,231,.85)"],
+        [.46,"rgba(217,249,157,.38)"],[.74,"rgba(217,249,157,0)"],
+        [1,"rgba(217,249,157,0)"]]),
+      glowSprite=radialSprite([[0,"rgba(190,242,100,.34)"],
+        [.52,"rgba(101,163,13,.12)"],[.76,"rgba(101,163,13,0)"],
+        [1,"rgba(101,163,13,0)"]]);
+  function warm(){
+    if(ready)return Promise.resolve(true);
+    if(warmPromise)return warmPromise;
+    sizeCanvas();
+    warmPromise=Promise.all([
+      loadImg(URLS.base).then(toBitmap).then(function(bm){
+        return{src:bm,w:bm.width||bm.naturalWidth,
+               h:bm.height||bm.naturalHeight};
+      }).catch(function(){
+        /* a foto do prólogo já está na página: ela mesma serve */
+        if(baseImg&&baseImg.naturalWidth)
+          return{src:baseImg,w:baseImg.naturalWidth,
+                 h:baseImg.naturalHeight};
+        throw new Error("base");
+      }),
+      loadImg(URLS.lona).then(function(img){
+        return masked(img,Math.min(img.naturalWidth,1280),.62,.86);
+      }),
+      loadImg(URLS.macro).then(function(img){
+        return{
+          sharp:masked(img,Math.min(img.naturalWidth,1600),.55,.78),
+          /* cópia reduzida: ampliada de volta, é a camada
+             desfocada da puxada de foco, sem blur por frame */
+          soft:masked(img,256,.55,.78)
+        };
+      })
+    ]).then(function(parts){
+      srcs={base:parts[0],lona:parts[1],
+            macro:parts[2].sharp,macroSoft:parts[2].soft};
+      ready=true;
+      if(pending){pending=false;setTarget(1);}
+      return true;
+    }).catch(function(){
+      warmPromise=null;
+      if(pending){
+        pending=false;chipState="";
+        if(chipHint)chipHint.textContent="toque na foto p/ ×400";
+      }
+      return false;
+    });
+    return warmPromise;
+  }
+
+  /* ---------- geometria: um ponto focal para as três imagens ---------- */
+  var VW=0,VH=0,geom=null;
+  function sizeCanvas(){
+    var w=canvas.clientWidth||window.innerWidth,
+        h=canvas.clientHeight||window.innerHeight,
+        mobile=mqMobile.matches,
+        cap=mobile?1.5:1.75,
+        budget=mobile?950000:3000000,
+        dpr=Math.min(window.devicePixelRatio||1,cap,
+          Math.sqrt(budget/Math.max(1,w*h)));
+    dpr=Math.max(dpr,.7);
+    VW=w;VH=h;
+    var bw=Math.round(w*dpr),bh=Math.round(h*dpr);
+    if(canvas.width!==bw||canvas.height!==bh){
+      canvas.width=bw;canvas.height=bh;
+    }
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.imageSmoothingEnabled=true;
+  }
+  /* mede a foto exatamente como ela está na tela (cover-fit +
+     transform do filme/push-in) para o primeiro frame do canvas
+     ser idêntico a ela — e deriva daí o ponto da emenda dentro
+     da imagem, que fica colado ao ponto focal da tela durante
+     todo o zoom, sem salto de enquadramento */
+  function captureGeometry(){
+    sizeCanvas();
+    var mobile=mqMobile.matches,
+        sr=scene.getBoundingClientRect(),
+        fx=(mobile?.62:.64)*sr.width,
+        fy=(mobile?.74:.76)*sr.height,
+        focalX0=sr.left+fx,focalY0=sr.top+fy,
+        boxW=baseImg.clientWidth||sr.width,
+        boxH=baseImg.clientHeight||sr.height,
+        iw=baseImg.naturalWidth||1920,ih=baseImg.naturalHeight||1080,
+        cover=Math.max(boxW/iw,boxH/ih),
+        contentW=iw*cover,contentH=ih*cover,
+        contentX=(boxW-contentW)*.5,
+        contentY=(boxH-contentH)*.58,
+        cs=window.getComputedStyle(baseImg),
+        m=null;
+    try{
+      if(cs.transform&&cs.transform!=="none")
+        m=new DOMMatrix(cs.transform);
+    }catch(err){m=null;}
+    var org=(cs.transformOrigin||"0 0").split(" "),
+        ox=parseFloat(org[0])||0,oy=parseFloat(org[1])||0,
+        imgX=sr.left+(baseImg.offsetLeft||0),
+        imgY=sr.top+(baseImg.offsetTop||0);
+    function mapX(x){return imgX+ox+(m?m.a*(x-ox)+m.c*(0-oy)+m.e:x-ox);}
+    function mapY(y){return imgY+oy+(m?m.b*(0-ox)+m.d*(y-oy)+m.f:y-oy);}
+    var restL=mapX(contentX),restT=mapY(contentY),
+        restW=contentW*(m?m.a:1),restH=contentH*(m?m.d:1);
+    /* janela de desenho inicial: a cena; no celular, até o topo
+       do cartão que se sobrepõe a ela (o canvas mora atrás do
+       cartão e a janela se expande conforme ele some) */
+    var winB=sr.bottom;
+    if(mobile&&prologue){
+      var pr=prologue.getBoundingClientRect();
+      winB=Math.min(winB,Math.max(sr.top+40,pr.top));
+    }
+    geom={
+      mobile:mobile,
+      sceneL:sr.left,sceneT:sr.top,sceneR:sr.right,sceneB:sr.bottom,
+      winL:sr.left,winT:sr.top,winR:sr.right,winB:winB,
+      focalX0:focalX0,focalY0:focalY0,
+      focalX1:(mobile?.50:.54)*VW,focalY1:(mobile?.42:.44)*VH,
+      baseDestW0:restW,
+      baseFocalX:clamp((focalX0-restL)/restW,.02,.98),
+      baseFocalY:clamp((focalY0-restT)/restH,.02,.98),
+      coverW:Math.max(VW,VH)
+    };
+  }
+
   /* partículas da aceleração: sementes fixas, fase amarrada à
      profundidade — na volta elas fluem para dentro sozinhas */
   var parts=[],seed=20261214;
   function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
-  for(var pi=0;pi<110;pi++){
+  for(var pi=0;pi<72;pi++){
     parts.push({a:rnd()*Math.PI*2,ph:rnd(),sf:.75+rnd()*.7,
       s:.6+rnd()*1.1,k:pi%5});
   }
+
   var t=0,target=0,raf=null,lastT=0,prevE=0,holdTimer=null,
       durOut=3.1,chipState="",stageIdx=-1,leadState="",
-      W=0,H=0,WW=0,WH=0,drift=0,velSmooth=0,uiGone=null,deepState=null,
-      lastRenderT=0,varCache={};
-  function seg(e,a,b){return clamp((e-a)/(b-a),0,1);}
-  function ss(x){x=clamp(x,0,1);return x*x*x*(x*(x*6-15)+10);}
-  function gauss(e,c,w){var d=(e-c)/w;return Math.exp(-d*d);}
-  function measure(){W=scene.clientWidth||W;H=scene.clientHeight||H;}
-  /* escrever variável CSS invalida o estilo da subárvore: só
-     escreve quando o valor arredondado realmente mudou — nas
-     fases assentadas da viagem (pouso, rótulos saturados) a
-     maioria das ~30 variáveis fica quieta */
-  function setVar(name,value){
-    if(varCache[name]===value)return;
-    varCache[name]=value;
-    panel.style.setProperty(name,value);
+      drift=0,velSmooth=0,uiGone=null,deepState=null,lastRenderT=0;
+
+  /* escrita direta no elemento, só quando o valor muda: nada de
+     variável CSS no painel invalidando a subárvore por frame */
+  function setS(el,prop,val,important){
+    if(!el)return;
+    var c=el.__dc||(el.__dc={});
+    if(c[prop]===val)return;
+    c[prop]=val;
+    if(important)el.style.setProperty(prop,val,"important");
+    else el.style[prop]=val;
   }
-  function drawWarp(e,speedNorm,deepAmt,now){
-    if(!wctx||!warp)return;
-    var cw=warp.clientWidth,ch=warp.clientHeight;
-    if(!cw||!ch)return;
-    if(cw!==WW||ch!==WH){
-      WW=cw;WH=ch;
-      var dpr=Math.min(window.devicePixelRatio||1,mqMobile.matches?1:1.5);
-      warp.width=Math.round(WW*dpr);warp.height=Math.round(WH*dpr);
-      wctx.setTransform(dpr,0,0,dpr,0,0);
-    }
-    wctx.clearRect(0,0,WW,WH);
-    var inten=clamp(speedNorm*1.15,0,1);
-    if(inten<.02&&deepAmt<.05)return;
-    var mobile=mqMobile.matches,
-        travel=ss(seg(e,0,.45)),
-        cx=lerp((mobile?.62:.64)*WW,(mobile?.50:.54)*WW,travel),
-        cy=lerp((mobile?.47:.76)*WH,(mobile?.42:.44)*WH,travel),
-        maxR=Math.sqrt(WW*WW+WH*WH)*.62,
-        count=mobile?26:96;
-    wctx.lineCap="round";
-    for(var i=0;i<count;i++){
-      var pt=parts[i],
-          ph=(pt.ph+e*2.6*pt.sf+drift)%1;
-      if(ph<0)ph+=1;
-      var r=(.04+Math.pow(ph,1.7)*.96)*maxR,
-          ca=Math.cos(pt.a),sa=Math.sin(pt.a),
-          x=cx+ca*r,y=cy+sa*r*.82,
-          len=(6+ph*74)*inten*(mobile?.7:1),
-          alpha=Math.sin(Math.PI*ph)*
-            ((.10+.55*inten)*(.35+.65*ph)+deepAmt*.16);
-      if(alpha<.012)continue;
-      wctx.strokeStyle=pt.k===0?"rgba(29,92,16,"+(alpha*.85)+")":
-        pt.k===1?"rgba(247,254,231,"+alpha+")":
-        "rgba(190,242,100,"+alpha+")";
-      wctx.lineWidth=.8+ph*2.2*pt.s;
-      wctx.beginPath();
-      wctx.moveTo(x-ca*len,y-sa*len*.82);
-      wctx.lineTo(x,y);
-      wctx.stroke();
-      /* algumas viram bokeh grande passando perto da câmera
-         (só desktop: arco grande com alpha é repaint caro) */
-      if(!mobile&&i%6===0&&ph>.45){
-        wctx.fillStyle="rgba(217,249,157,"+(alpha*.30)+")";
-        wctx.beginPath();
-        wctx.arc(x,y,(2+ph*15)*pt.s*(.4+.6*inten),0,7);
-        wctx.fill();
-      }
-    }
+  function clearOverlays(){
+    [prologue,mega,cue,grade,lensCv,targetEl,stageEl,phraseEl,
+     magEl,trackEl].forEach(function(el){
+      if(!el)return;
+      el.style.removeProperty("opacity");
+      el.style.removeProperty("transform");
+      delete el.__dc;
+    });
+    bars.forEach(function(el){
+      el.style.removeProperty("transform");delete el.__dc;
+    });
+    decEls.forEach(function(el){
+      el.style.removeProperty("opacity");delete el.__dc;
+    });
   }
+
+  /* desenha uma camada recortada à janela: o retângulo de
+     origem encolhe conforme o zoom cresce, então o custo é o
+     da tela — nunca o de uma imagem de 7 telas de largura */
+  function drawLayer(layer,focalImgX,focalImgY,destW,alpha,
+                     focalX,focalY,win){
+    if(!layer||alpha<=.01||destW<=0)return;
+    var destH=destW*layer.h/layer.w,
+        dx=focalX-focalImgX*destW,
+        dy=focalY-focalImgY*destH,
+        ix=Math.max(dx,win.l),iy=Math.max(dy,win.t),
+        ix2=Math.min(dx+destW,win.r),iy2=Math.min(dy+destH,win.b);
+    if(ix2<=ix||iy2<=iy)return;
+    ctx.globalAlpha=clamp(alpha,0,1);
+    ctx.drawImage(layer.src,
+      (ix-dx)/destW*layer.w,(iy-dy)/destH*layer.h,
+      (ix2-ix)/destW*layer.w,(iy2-iy)/destH*layer.h,
+      ix,iy,ix2-ix,iy2-iy);
+    ctx.globalAlpha=1;
+  }
+
   function render(p,e,vel,now){
-    if(!W||!H)measure();
-    var mobile=mqMobile.matches,
+    if(!geom||!srcs)return;
+    var g=geom,mobile=g.mobile,
         ec=clamp(e,0,1),
         anticip=clamp(-e/.02,0,1),
-        /* ponto da emenda para onde a câmera mergulha e onde o
-           alvo pulsa em repouso */
-        fx=(mobile?.62:.64)*W,fy=(mobile?.74:.76)*H,
-        /* repouso idêntico ao enquadramento que o filme/celular
-           já mostram, para o primeiro frame não saltar */
-        s0=mobile?1.02:1.09,
-        tx0=mobile?0:W*.012,ty0=mobile?0:-H*.0112,
-        ox=W*.5,oy=H*(mobile?.58:.6496),
-        d0x=ox+tx0+s0*(fx-ox),d0y=oy+ty0+s0*(fy-oy),
         travel=ss(seg(e,0,.45)),
-        dx=lerp(d0x,(mobile?.50:.54)*W,travel),
-        dy=lerp(d0y,(mobile?.40:.44)*H,travel),
+        focalX=lerp(g.focalX0,g.focalX1,travel),
+        focalY=lerp(g.focalY0,g.focalY1,travel),
         speedNorm=clamp(vel*2.1,0,1),
-        deepAmt=ss(seg(e,.90,1)),
-        macroOp=ss(seg(e,.58,.78));
-    /* ato 1: o recuo — a foto afasta um fio e o ponto de
-       mergulho é puxado para o centro, como quem mira */
-    dx=lerp(dx,W*.52,anticip*.10);
-    dy=lerp(dy,H*.50,anticip*.08);
-    var baseS=s0*Math.exp(Math.log(mobile?6.1:7.6)*seg(e,0,.52))*
-          (1-.045*anticip),
-        /* tremor de câmera proporcional à velocidade, em
-           frequência baixa: vibração fina lia como glitch */
-        shake=speedNorm*speedNorm*(mobile?1.1:4.2),
+        deepAmt=ss(seg(e,.90,1));
+    /* ato 1: o recuo — o ponto de mergulho é puxado para o
+       centro, como quem mira, antes do disparo */
+    focalX=lerp(focalX,VW*.52,anticip*.10);
+    focalY=lerp(focalY,VH*.50,anticip*.08);
+    /* tremor de câmera proporcional à velocidade, frequência
+       baixa: vibração fina lia como glitch */
+    var shake=speedNorm*speedNorm*(mobile?1.1:4.2),
         camX=Math.sin(now*.021)*shake+Math.sin(now*.013+1.7)*shake*.6,
-        camY=Math.cos(now*.017)*shake*.8+Math.sin(now*.011)*shake*.4,
-        /* organismo vivo no pouso: respira e flutua devagar */
+        camY=Math.cos(now*.017)*shake*.8+Math.sin(now*.011)*shake*.4;
+    focalX+=camX;focalY+=camY;
+    /* janela: da cena para a tela inteira no começo do mergulho */
+    var winK=ss(seg(e,.02,.22)),
+        win={
+          l:lerp(g.winL,0,winK),t:lerp(g.winT,0,winK),
+          r:lerp(g.winR,VW,winK),b:lerp(g.winB,VH,winK)
+        },
+        ui=Math.max(ss(seg(p,.06,.30)),anticip*.10),
+        /* escalas exponenciais contínuas, todas coladas no
+           mesmo ponto focal da tela */
+        baseW=g.baseDestW0*
+          Math.exp(Math.log(mobile?4.6:6.8)*seg(e,0,.55))*
+          (1+2.3*Math.min(e,0)),
+        baseA=1-ss(seg(e,mobile?.20:.24,mobile?.38:.44)),
+        lonaW=g.coverW*Math.exp(lerp(Math.log(.95),Math.log(2.6),
+          seg(e,.16,.86))),
+        lonaA=ss(seg(e,mobile?.18:.22,mobile?.36:.42))*
+          (1-.55*ss(seg(e,.62,.85))),
         breath=deepAmt*Math.sin(now*.00145),
         floatX=deepAmt*Math.sin(now*.00062)*(mobile?5:9),
         floatY=deepAmt*Math.cos(now*.00083)*(mobile?4:7),
-        macroS=Math.exp(lerp(Math.log(.62),Math.log(1.22),
-          seg(e,.56,1)))*(1+.014*breath+
-          .010*deepAmt*Math.sin(now*.0021+1.3)),
+        macroW=g.coverW*Math.exp(lerp(Math.log(.55),
+          Math.log(mobile?1.32:1.24),seg(e,.52,1)))*
+          (1+.014*breath+.010*deepAmt*Math.sin(now*.0021+1.3)),
+        macroA=ss(seg(e,.58,.80)),
         /* puxada de foco: borrado ao chegar, crava no pouso e
            depois só um véu vivo pulsando sobre o organismo */
         focusSoft=clamp(ss(seg(e,.56,.68))*
           (1-ss(seg(e,.86,.985)))*.92+
           deepAmt*(.10+.06*Math.sin(now*.00145+2)),0,1);
-    setVar("--hero-ui",Math.max(ss(seg(p,.06,.30)),anticip*.10).toFixed(3));
-    setVar("--base-s",baseS.toFixed(3));
-    setVar("--base-tx",(dx-ox-baseS*(fx-ox)).toFixed(1)+"px");
-    setVar("--base-ty",(dy-oy-baseS*(fy-oy)).toFixed(1)+"px");
-    setVar("--base-op",(1-ss(seg(e,mobile?.30:.36,mobile?.48:.54))).toFixed(3));
-    setVar("--lona-op",(ss(seg(e,mobile?.24:.30,mobile?.40:.46))*
-      (1-ss(seg(e,.66,.84)))).toFixed(3));
-    setVar("--lona-s",Math.exp(lerp(Math.log(1.05),Math.log(3.1),
-      seg(e,.28,.80))).toFixed(3));
-    setVar("--macro-op",macroOp.toFixed(3));
-    if(!mobile)setVar("--macro-soft-op",(macroOp*focusSoft).toFixed(3));
-    setVar("--macro-s",macroS.toFixed(3));
-    setVar("--macro-tx",(((mobile?.02:.04)*W*macroOp)+floatX).toFixed(1)+"px");
-    setVar("--macro-ty",floatY.toFixed(1)+"px");
-    setVar("--cam-x",camX.toFixed(1)+"px");
-    setVar("--cam-y",camY.toFixed(1)+"px");
-    setVar("--cam-r",(Math.sin(now*.021)*speedNorm*.35).toFixed(3)+"deg");
-    setVar("--speed-op",(speedNorm*.80).toFixed(3));
-    setVar("--speed-s",(1+ec*1.7).toFixed(3));
-    setVar("--speed-r",(ec*16).toFixed(2)+"deg");
-    setVar("--vig-op",clamp(.34*ec+.45*speedNorm,0,.8).toFixed(3));
-    if(!mobile){
-      setVar("--chroma-op",(speedNorm*speedNorm*.85).toFixed(3));
-      setVar("--chroma-x",(Math.sin(now*.04)*speedNorm*6).toFixed(1)+"px");
+    try{
+      ctx.imageSmoothingQuality=
+        (deepAmt>.5||speedNorm<.15)?"high":"medium";
+    }catch(err){}
+    ctx.clearRect(0,0,VW,VH);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(win.l,win.t,win.r-win.l,win.b-win.t);
+    ctx.clip();
+    /* fundo escuro sob as camadas mascaradas: é ele que aparece
+       nas bordas conforme a lona e o macro se revelam */
+    var darkA=ss(seg(e,.28,.58));
+    if(darkA>.01){
+      ctx.globalAlpha=darkA;
+      ctx.fillStyle="#08130d";
+      ctx.fillRect(win.l,win.t,win.r-win.l,win.b-win.t);
+      ctx.globalAlpha=1;
     }
-    setVar("--flash-op",clamp((gauss(e,.52,.045)*.30+
-      gauss(e,.79,.04)*.24)*clamp(vel*3.2,0,1),0,.34).toFixed(3));
-    setVar("--bar-s",clamp((ss(seg(e,.02,.18))*.62+
-      speedNorm*.38)*(1-.25*deepAmt),0,1).toFixed(3));
-    if(!mobile)setVar("--glow-op",
-      clamp(deepAmt*(.55+.30*Math.sin(now*.00145)),0,.9).toFixed(3));
-    setVar("--backdrop-op",(ss(seg(p,.04,.26))*
-      (1-macroOp*.9)).toFixed(3));
-    setVar("--backdrop-s",(1.12+ec*(mobile?.3:.55)).toFixed(3));
-    setVar("--lens-op",(1-seg(p,.02,.16)).toFixed(3));
-    setVar("--target-op",(1-seg(e,0,.10)).toFixed(3));
-    setVar("--target-s",(1+anticip*.55+
-      anticip*Math.sin(now*.012)*.08).toFixed(3));
-    /* ondas de choque: disparo e pouso (e o pouso em casa, na volta) */
+    drawLayer(srcs.base,g.baseFocalX,g.baseFocalY,baseW,baseA,
+      focalX,focalY,win);
+    drawLayer(srcs.lona,.50,.62,lonaW,lonaA,
+      focalX-floatX*.3,focalY-floatY*.3,win);
+    var veilA=.45*ss(seg(e,.55,.85));
+    if(veilA>.01){
+      ctx.globalAlpha=veilA;
+      ctx.fillStyle="#08130d";
+      ctx.fillRect(win.l,win.t,win.r-win.l,win.b-win.t);
+      ctx.globalAlpha=1;
+    }
+    if(macroA>.01){
+      drawLayer(srcs.macroSoft,.48,.47,macroW*1.035,
+        macroA*focusSoft,focalX+floatX,focalY+floatY,win);
+      drawLayer(srcs.macro,.48,.47,macroW,
+        macroA*(1-focusSoft*.85),focalX+floatX,focalY+floatY,win);
+    }
+    /* halo vivo sobre o organismo já pousado: respira devagar */
+    var glowA=clamp(deepAmt*(.55+.30*Math.sin(now*.00145)),0,.9);
+    if(glowA>.01){
+      var gs=Math.min(VW,VH)*1.15;
+      ctx.globalCompositeOperation="screen";
+      ctx.globalAlpha=glowA;
+      ctx.drawImage(glowSprite,focalX-gs/2,focalY-gs/2,gs,gs);
+      ctx.globalCompositeOperation="source-over";
+      ctx.globalAlpha=1;
+    }
+    /* partículas passando pela câmera, no mesmo canvas: riscos
+       radiais fugindo do ponto de mergulho na ida e voltando
+       para dentro na volta; no pouso viram poeira viva */
+    var inten=clamp(speedNorm*1.15,0,1);
+    if(inten>=.02||deepAmt>=.05){
+      var maxR=Math.sqrt(VW*VW+VH*VH)*.62,
+          count=mobile?22:64;
+      ctx.lineCap="round";
+      for(var i=0;i<count;i++){
+        var pt=parts[i],
+            ph=(pt.ph+e*2.6*pt.sf+drift)%1;
+        if(ph<0)ph+=1;
+        var r=(.04+Math.pow(ph,1.7)*.96)*maxR,
+            ca=Math.cos(pt.a),sa=Math.sin(pt.a),
+            x=focalX+ca*r,y=focalY+sa*r*.82,
+            len=(6+ph*74)*inten*(mobile?.7:1),
+            alpha=Math.sin(Math.PI*ph)*
+              ((.10+.55*inten)*(.35+.65*ph)+deepAmt*.16);
+        if(alpha<.012)continue;
+        ctx.strokeStyle=pt.k===0?"rgba(29,92,16,"+(alpha*.85)+")":
+          pt.k===1?"rgba(247,254,231,"+alpha+")":
+          "rgba(190,242,100,"+alpha+")";
+        ctx.lineWidth=.8+ph*2.2*pt.s;
+        ctx.beginPath();
+        ctx.moveTo(x-ca*len,y-sa*len*.82);
+        ctx.lineTo(x,y);
+        ctx.stroke();
+        if(!mobile&&i%6===0&&ph>.45){
+          ctx.fillStyle="rgba(217,249,157,"+(alpha*.30)+")";
+          ctx.beginPath();
+          ctx.arc(x,y,(2+ph*15)*pt.s*(.4+.6*inten),0,7);
+          ctx.fill();
+        }
+      }
+    }
+    /* vinheta de velocidade e clarão de membrana ao atravessar
+       cada camada: sprites prontos, um drawImage cada */
+    var vigA=clamp(.30*ec+.45*speedNorm,0,.78);
+    if(vigA>.01){
+      ctx.globalAlpha=vigA;
+      ctx.drawImage(vigSprite,0,0,VW,VH);
+      ctx.globalAlpha=1;
+    }
+    var flashA=clamp((gauss(e,.52,.045)*.30+
+      gauss(e,.79,.04)*.24)*clamp(vel*3.2,0,1),0,.34);
+    if(flashA>.01){
+      var fs=Math.max(VW,VH)*1.2;
+      ctx.globalAlpha=flashA;
+      ctx.drawImage(flashSprite,focalX-fs/2,focalY-fs/2,fs,fs);
+      ctx.globalAlpha=1;
+    }
+    /* onda de choque: anel que expande no disparo e no pouso */
     var lq=seg(p,.10,.32),
         launchOp=(1-lq)*ss(seg(p,.10,.14))*.75,
         kq=seg(e,.905,.995),
-        landOp=(1-kq)*ss(seg(e,.905,.93))*.8;
-    if(landOp>launchOp){
-      setVar("--pulse-op",landOp.toFixed(3));
-      setVar("--pulse-s",(.25+kq*1.25).toFixed(3));
-      setVar("--pulse-x","50%");setVar("--pulse-y","46%");
-    }else{
-      setVar("--pulse-op",launchOp.toFixed(3));
-      setVar("--pulse-s",(.15+lq*1.15).toFixed(3));
-      setVar("--pulse-x",(mobile?62:64)+"%");
-      setVar("--pulse-y",(mobile?47:76)+"%");
+        landOp=(1-kq)*ss(seg(e,.905,.93))*.8,
+        pulseOp=Math.max(launchOp,landOp);
+    if(pulseOp>.01){
+      var pq=landOp>launchOp?kq:lq,
+          pr=(.12+pq*1.1)*Math.min(VW,VH)*.42;
+      ctx.strokeStyle="rgba(163,230,53,"+(pulseOp*.35)+")";
+      ctx.lineWidth=7;
+      ctx.beginPath();ctx.arc(focalX,focalY,pr,0,7);ctx.stroke();
+      ctx.strokeStyle="rgba(217,249,157,"+pulseOp+")";
+      ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(focalX,focalY,pr,0,7);ctx.stroke();
     }
+    ctx.restore();
+
+    /* ---------- DOM por cima: só instrumento e texto ---------- */
+    setS(prologue,"opacity",(1-ui).toFixed(3),true);
+    setS(prologue,"transform","translateY("+
+      (ui*(mobile?22:30)).toFixed(1)+"px) scale("+
+      (1-ui*(mobile?.03:.035)).toFixed(4)+")",true);
+    setS(mega,"opacity",(.62*(1-ui)).toFixed(3),true);
+    setS(cue,"opacity",(1-ui).toFixed(3),true);
+    setS(grade,"opacity",(1-ui).toFixed(3));
+    setS(lensCv,"opacity",(1-seg(p,.02,.16)).toFixed(3));
+    setS(targetEl,"opacity",(1-seg(e,0,.10)).toFixed(3));
+    setS(targetEl,"transform","scale("+
+      (1+anticip*.55+anticip*Math.sin(now*.012)*.08).toFixed(3)+")");
+    var barS=clamp((ss(seg(e,.02,.18))*.62+speedNorm*.38)*
+      (1-.25*deepAmt),0,1).toFixed(3);
+    bars.forEach(function(el){
+      setS(el,"transform","scaleY("+barS+")");
+    });
     /* camadas de escala: rótulo que surge e some a cada mundo */
-    var idx=0,i;
-    for(i=0;i<STAGES.length;i++)if(e>=STAGES[i].a)idx=i;
+    var idx=0,i2;
+    for(i2=0;i2<STAGES.length;i2++)if(e>=STAGES[i2].a)idx=i2;
     var st=STAGES[idx],
         stIn=ss(seg(e,st.a,st.a+.045)),
         stOut=ss(seg(e,st.b-.045,st.b));
-    setVar("--stage-op",(stIn*(1-stOut)).toFixed(3));
-    setVar("--stage-y",((1-stIn)*14-stOut*10).toFixed(1)+"px");
+    setS(stageEl,"opacity",(stIn*(1-stOut)).toFixed(3));
+    setS(stageEl,"transform","translateY("+
+      ((1-stIn)*14-stOut*10).toFixed(1)+"px)");
     if(idx!==stageIdx){
       stageIdx=idx;
       if(stageNum)stageNum.textContent=st.n;
       if(stageName)stageName.textContent=st.name;
-      for(i=0;i<stageTicks.length;i++)
-        stageTicks[i].classList.toggle("on",i<=idx);
+      for(i2=0;i2<stageTicks.length;i2++)
+        stageTicks[i2].classList.toggle("on",i2<=idx);
     }
     /* frase do plano final */
     var phraseOp=ss(seg(e,.915,.985));
-    setVar("--phrase-op",phraseOp.toFixed(3));
-    setVar("--phrase-y",((1-phraseOp)*26).toFixed(1)+"px");
+    setS(phraseEl,"opacity",phraseOp.toFixed(3));
+    setS(phraseEl,"transform","translateY("+
+      ((1-phraseOp)*26).toFixed(1)+"px)");
     /* contador-odômetro logarítmico: multiplica em ritmo
        constante, como um zoom de verdade, e crava nos ×400 */
     var mag=Math.pow(400,ec);
-    setVar("--mag-op",ss(seg(p,0,.07)).toFixed(3));
-    setVar("--mag-s",(.92+.08*ec+speedNorm*.045).toFixed(3));
-    setVar("--mag-track",ec.toFixed(3));
-    setVar("--odo-dec-op",(1-ss(seg(e,.76,.86))).toFixed(3));
-    for(i=0;i<odos.length;i++){
+    setS(magEl,"opacity",ss(seg(p,0,.07)).toFixed(3));
+    setS(magEl,"transform","scale("+
+      (.92+.08*ec+speedNorm*.045).toFixed(3)+")");
+    setS(trackEl,"transform","scaleX("+ec.toFixed(3)+")");
+    var decOp=(1-ss(seg(e,.76,.86))).toFixed(3);
+    decEls.forEach(function(el){setS(el,"opacity",decOp);});
+    for(i2=0;i2<odos.length;i2++){
       /* o tambor fica cravado no algarismo e só rola no último
          trecho antes da virada — odômetro legível, não borrão */
-      var raw=mag/odos[i].place,
+      var raw=mag/odos[i2].place,
           digit=Math.floor(raw)%10,
           roll=ss(seg(raw%1,.82,1)),
           dv=digit+roll;
       var odoY=(-dv*.9).toFixed(3);
-      if(odos[i].lastY!==odoY){
-        odos[i].lastY=odoY;
-        odos[i].strip.style.transform="translate3d(0,"+odoY+"em,0)";
+      if(odos[i2].lastY!==odoY){
+        odos[i2].lastY=odoY;
+        odos[i2].strip.style.transform=
+          "translate3d(0,"+odoY+"em,0)";
       }
     }
     var lead=(mag<100?"1":"0")+(mag<10?"1":"0");
@@ -1739,12 +2029,25 @@ document.querySelectorAll(".faq details").forEach(function(det){
       if(magLabel)magLabel.textContent=
         idx===0?"Olho nu · tatame":label;
     }
-    drawWarp(e,speedNorm,deepAmt,now);
   }
+
   function finish(){
+    t=0;target=0;prevE=0;velSmooth=0;
+    if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
     panel.classList.remove("hero-dive-on","hero-deep","hero-ui-gone");
     document.body.classList.remove("hero-dive-active");
-    if(wctx&&WW&&WH)wctx.clearRect(0,0,WW,WH);
+    ctx.clearRect(0,0,VW,VH);
+    clearOverlays();
+    uiGone=null;deepState=null;stageIdx=-1;
+    if(chip){
+      chip.setAttribute("aria-pressed","false");
+      chip.setAttribute("aria-label",
+        "Mergulhar na foto da academia, do olho nu até 400 vezes");
+    }
+    chipState="";
+    if(chipMag)chipMag.textContent="×1";
+    if(chipLabel)chipLabel.textContent="Olho nu";
+    if(chipHint)chipHint.textContent="toque na foto p/ ×400";
     /* devolve a imagem ao filme: ele repinta o enquadramento
        exato da rolagem/parallax no próximo frame */
     if(shots[0])shots[0].key="";
@@ -1777,7 +2080,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
     if(deep&&!holdTimer){
       holdTimer=setTimeout(function(){holdTimer=null;setTarget(0);},5600);
     }
-    if(t===0&&target===0){render(0,0,0,now);finish();return;}
+    if(t===0&&target===0){finish();return;}
     /* a ×400 o loop segue respirando com o organismo até a
        volta — é uma pausa curta, não um estado permanente */
     raf=requestAnimationFrame(frame);
@@ -1789,9 +2092,12 @@ document.querySelectorAll(".faq details").forEach(function(det){
     if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
     target=v;durOut=3.1;
     if(v===1){
-      measure();
+      captureGeometry();
       panel.classList.add("hero-dive-on");
       document.body.classList.add("hero-dive-active");
+      /* primeiro frame desenhado antes da pintura: idêntico à
+         foto que já estava na tela, sem salto */
+      render(t,journey(t),0,performance.now());
     }
     if(chip){
       chip.setAttribute("aria-pressed",v===1?"true":"false");
@@ -1801,46 +2107,61 @@ document.querySelectorAll(".faq details").forEach(function(det){
     }
     ensure();
   }
-  /* aquecimento: decodifica lona/macro e dimensiona o canvas de
-     partículas em tempo ocioso (e de novo no pointerdown, antes
-     do toque virar clique) — nenhum decode nem alocação de
-     canvas estreia no meio do mergulho */
-  var warmed=false;
-  function warm(){
-    if(warmed)return;warmed=true;
-    panel.querySelectorAll(".hero-layer,.hero-base").forEach(function(img){
-      if(img.decode)img.decode().catch(function(){});
-    });
-    if(warp&&wctx){
-      var cw=warp.clientWidth,ch=warp.clientHeight;
-      if(cw&&ch&&cw!==WW){
-        WW=cw;WH=ch;
-        var dpr=Math.min(window.devicePixelRatio||1,mqMobile.matches?1:1.5);
-        warp.width=Math.round(WW*dpr);warp.height=Math.round(WH*dpr);
-        wctx.setTransform(dpr,0,0,dpr,0,0);
-      }
-    }
-  }
-  if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:1800});
+  /* aquecimento em tempo ocioso (e de novo no pointerdown, antes
+     do toque virar clique): bitmaps decodificados, máscaras
+     assadas e canvas dimensionado — nada estreia no mergulho.
+     Se o toque chegar antes, a viagem espera a decodificação
+     em vez de começar picotando. */
+  if(window.requestIdleCallback)
+    requestIdleCallback(function(){warm();},{timeout:1600});
   else setTimeout(warm,900);
-  panel.addEventListener("pointerdown",warm,{passive:true});
-  window.__heroDiveToggle=function(){warm();setTarget(target===1?0:1);};
+  panel.addEventListener("pointerdown",function(){warm();},
+    {passive:true});
+  window.__heroDiveToggle=function(){
+    if(pending){
+      pending=false;
+      if(chipHint)chipHint.textContent="toque na foto p/ ×400";
+      return;
+    }
+    if(target===1){setTarget(0);return;}
+    if(ready){setTarget(1);return;}
+    pending=true;
+    if(chipHint)chipHint.textContent="preparando…";
+    warm();
+  };
   window.addEventListener("keydown",function(e){
     if(e.key==="Escape"&&target===1)setTarget(0);
   });
-  /* rolar para longe desfaz a viagem sem travar nada: a volta
-     acelera e a página segue o gesto do usuário */
+  /* rolar para longe desfaz a viagem sem travar nada: o canvas é
+     fixo, então ele sai de cena em vez de ficar sobre o próximo
+     capítulo; a página segue o gesto do usuário */
   window.addEventListener("scroll",function(){
-    if(target!==1&&t<=0)return;
+    if(pending){
+      var awayP=mqMobile.matches?
+        panel.getBoundingClientRect().bottom<140:
+        window.scrollY>window.innerHeight*.5;
+      if(awayP){
+        pending=false;
+        if(chipHint)chipHint.textContent="toque na foto p/ ×400";
+      }
+      return;
+    }
+    if(!panel.classList.contains("hero-dive-on"))return;
     var away=mqMobile.matches?
       panel.getBoundingClientRect().bottom<140:
-      window.scrollY>window.innerHeight*.62;
-    if(away&&target===1){setTarget(0);durOut=1.4;}
+      window.scrollY>window.innerHeight*.5;
+    if(away)finish();
   },{passive:true});
+  var resizeT2=0;
   window.addEventListener("resize",function(){
-    if(t>0||target===1){measure();WW=0;render(t,journey(t),0,performance.now());}
+    clearTimeout(resizeT2);
+    resizeT2=setTimeout(function(){
+      if(panel.classList.contains("hero-dive-on")){
+        captureGeometry();
+        render(t,journey(t),0,performance.now());
+      }else sizeCanvas();
+    },120);
   },{passive:true});
-  measure();render(0,0,0,0);
 })();
 /* ================= carrossel das amostras =================
    UM card completo por vez dentro do palco (overflow hidden, mesma
