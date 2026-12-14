@@ -18,8 +18,8 @@ import {
 } from "lucide-react";
 
 const PROTOCOLOS = [
-  "Tatame EVA — aspiração, detergente neutro baixa umidade e quaternário 5ª geração (sem vapor)",
   "Tatame de lona/vinil — aspiração, extratora com água morna e quaternário 5ª geração (sem vapor)",
+  "Tatame EVA — aspiração, detergente neutro baixa umidade e quaternário 5ª geração (sem vapor)",
   "Piso vinílico (dança/pilates) — aspiração, mop úmido com quaternário compatível e enxágue",
   "Madeira (dança) — aspiração e mop quase seco com produto específico para madeira (sem vapor)",
   "Borracha (musculação) — aspiração, lavadora com disco macio, detergente neutro e quaternário enxaguado",
