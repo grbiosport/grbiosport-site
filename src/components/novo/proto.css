@@ -1413,3 +1413,33 @@ body.hero-dive-active .wa-fab::after{animation:none;box-shadow:none}
   html.gr-motion .scene-panel .scene img{opacity:1;transform:none !important;
     filter:none;transition:none}
 }
+
+/* ---------- desktop: experiencia completa mesmo com animacoes
+   reduzidas no sistema (pedido do Raphael no monitor) ----------
+   O Windows com efeitos de animacao desligados faz o navegador
+   reportar prefers-reduced-motion e o site apagava particulas,
+   lupa, chip, alvo do zoom e todas as transicoes. No desktop a
+   experiencia aprovada fica: particulas discretas, chip/alvo
+   visiveis, clique na foto mergulha e capitulos entram lentos,
+   suaves e levemente elasticos como no celular. */
+@media(min-width:761px){
+  #top .micro-chip{opacity:1;transform:none;pointer-events:auto}
+  #motes{opacity:0}
+  #motes.on{opacity:1}
+  .reveal{transition:opacity 1.25s var(--ease),transform 1.35s cubic-bezier(.22,1.25,.36,1) !important}
+}
+@media (prefers-reduced-motion:reduce) and (min-width:761px){
+  .reveal{opacity:0;transform:translateY(34px) scale(.985)}
+  .reveal.in{opacity:1;transform:none}
+  #microScope,.micro-chip,#heroDiveCanvas,.hero-target,.hero-mag,
+  .hero-bar,.hero-stage,.hero-phrase{display:block !important}
+  .micro-chip{display:inline-flex !important}
+  .hero-bar,.hero-stage,.hero-phrase{display:flex !important}
+  .hero-bar{display:block !important}
+  .hero-phrase{display:block !important}
+  #top .scene{cursor:zoom-in}
+  .hero-target::after{animation:heroTargetPulse 3.4s var(--ease) infinite !important;
+    animation-duration:3.4s !important;animation-iteration-count:infinite !important}
+  .micro-chip{transition:opacity .65s var(--ease),transform .75s cubic-bezier(.34,1.56,.64,1) !important}
+  #motes{transition:opacity 1.4s ease !important}
+}
