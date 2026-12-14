@@ -2,7 +2,11 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabaseClient";
 
 // E-mails com acesso ao Painel do Operador. Mantenha em sincronia com
 // as políticas de segurança em supabase-schema.sql.
-const ADMIN_EMAILS = ["grbiosport@gmail.com", "raphaelzalfa@gmail.com"];
+const ADMIN_EMAILS = [
+  "grbiosport@gmail.com",
+  "raphaelzalfa@gmail.com",
+  "miragusgmmvipej@gmail.com",
+];
 
 function mapSupabaseUser(sbUser) {
   if (!sbUser) return null;
