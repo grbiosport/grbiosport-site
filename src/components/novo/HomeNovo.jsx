@@ -2,12 +2,11 @@ import React, { useEffect, useRef } from "react";
 import protoHtml from "./proto.html?raw";
 import protoCss from "./proto.css?raw";
 import protoJs from "./proto.js.txt?raw";
-import assets from "./assets.json";
 import { db } from "@/api/dbClient";
 import { CONTATOS, whatsappLink } from "@/components/gr/contatos";
 
 function fillImages(text) {
-  return text.replace(/__GRIMG_([a-f0-9]+)__/g, (_, h) => assets[h] || "");
+  return text.replace(/__GRIMG_([a-f0-9]+)__/g, (_, h) => `/images/novo/${h}.svg`);
 }
 
 export default function HomeNovo() {
