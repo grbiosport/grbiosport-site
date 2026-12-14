@@ -1172,26 +1172,323 @@ footer{padding:0 0 calc(1.4rem + max(env(safe-area-inset-bottom,0px),var(--botto
 
 /* microscópio do prólogo: lente fotográfica sobre o tatame da
    primeira cena, com push-in macro até uma colônia de bactérias
-   translúcidas sobre a trama da lona — canvas leve, sem capturar
+   translúcidas sobre a lona vinílica — canvas leve, sem capturar
    toque nem rolagem */
 #microScope{position:absolute;inset:0;width:100%;height:100%;z-index:2;
   display:block;pointer-events:none}
 /* acima do botão flutuante de WhatsApp: com a lente automática no
-   desktop o chip fica sempre visível e não pode nascer coberto */
+   desktop o chip fica sempre visível e não pode nascer coberto.
+   O chip é também o botão da viagem: clicar/tocar nele (ou na
+   própria lente) dispara o mergulho até ×400 e, de novo, a volta.
+   touch-action:pan-y mantém a rolagem da página livre a partir
+   dele — só o toque curto vira clique. */
 .micro-chip{position:absolute;z-index:5;right:1.15rem;
   bottom:calc(1.15rem + 60px + .75rem);
-  display:inline-flex;align-items:center;gap:.5rem;pointer-events:none;
+  display:inline-flex;align-items:center;gap:.5rem;cursor:pointer;
+  touch-action:pan-y pinch-zoom;-webkit-tap-highlight-color:transparent;
   font-family:"JetBrains Mono",monospace;font-size:.58rem;font-weight:700;
   letter-spacing:.24em;text-transform:uppercase;color:#d9f99d;white-space:nowrap;
   background:rgba(12,26,17,.78);border:1px solid rgba(163,230,53,.45);
-  padding:.5rem .8rem;border-radius:999px;
-  opacity:0;transform:translateY(12px) scale(.92);
-  transition:opacity .65s var(--ease),transform .75s cubic-bezier(.34,1.56,.64,1)}
+  padding:.5rem .8rem;border-radius:999px;transform-origin:100% 100%;
+  opacity:0;transform:translateY(12px) scale(.92);pointer-events:none;
+  transition:opacity .65s var(--ease),transform .75s cubic-bezier(.34,1.56,.64,1),
+    background .45s ease,border-color .45s ease,box-shadow .45s ease}
 .micro-chip i{width:7px;height:7px;border-radius:50%;background:#a3e635;flex:none;
   box-shadow:0 0 10px rgba(163,230,53,.95)}
-#top.micro-on .micro-chip{opacity:1;transform:none}
-@media(max-width:760px){.micro-chip{bottom:3.85rem;right:.9rem;font-size:.54rem}}
+.micro-chip .micro-mag{color:#f7fee7;font-size:1.28em;letter-spacing:.08em;
+  font-variant-numeric:tabular-nums;text-shadow:0 0 14px rgba(163,230,53,.55)}
+.micro-chip .micro-hint{color:#b7e28a;opacity:.85}
+#top.micro-on .micro-chip{opacity:1;transform:none;pointer-events:auto}
+#top.micro-on.micro-diving .micro-chip{background:rgba(8,19,13,.92);
+  border-color:rgba(190,242,100,.85);
+  box-shadow:0 14px 36px rgba(8,19,13,.45),0 0 0 1px rgba(163,230,53,.25),
+    0 0 26px rgba(101,163,13,.35)}
+#top.micro-on.micro-deep .micro-chip{transform:scale(1.08)}
+.micro-chip:active{transform:scale(.96)}
+#top.micro-on.micro-deep .micro-chip:active{transform:scale(1.02)}
+/* sobre a lente o cursor vira convite: zoom-in para mergulhar,
+   zoom-out já lá dentro */
+#top.micro-hot .scene{cursor:zoom-in}
+#top.micro-hot.micro-diving .scene{cursor:zoom-out}
+@media(max-width:760px){.micro-chip{bottom:3.85rem;right:.9rem;font-size:.54rem;
+  letter-spacing:.16em;padding:.55rem .75rem}
+  .micro-chip .micro-label{display:none}}
 @media (prefers-reduced-motion:reduce){#microScope,.micro-chip{display:none}}
+
+/* ---------- a viagem na primeira imagem: zoom espacial ----------
+   Tocar na foto do prólogo (ou no chip) acelera a própria imagem
+   em push-in exponencial rumo a um ponto da emenda da lona, com
+   rastros radiais de velocidade nas bordas, cruzando para a lona
+   vinílica e pousando no organismo macro a ×400. Só transform e
+   opacity, reaproveitando as duas imagens que a lupa já carregava
+   — nenhum asset novo, nenhum vídeo: é por isso que não pesa.
+   A lupa continua passeando em repouso discreto a ×1 e some
+   durante o mergulho; quem viaja agora é a foto inteira.
+   As variáveis --hero-* são escritas pelo rAF da viagem; os
+   !important vencem o transform que o filme escreve na imagem
+   durante a rolagem e o push-in de entrada do celular. */
+#top{--hero-ui:0;--base-tx:0px;--base-ty:0px;--base-s:1.09;--base-op:1;
+  --lona-s:1.05;--lona-op:0;--macro-s:.62;--macro-op:0;--macro-tx:0px;
+  --macro-ty:0px;--macro-soft-op:0;--cam-x:0px;--cam-y:0px;--cam-r:0deg;
+  --speed-op:0;--speed-s:1;--speed-r:0deg;--vig-op:0;--lens-op:1;
+  --mag-op:0;--mag-s:.92;--target-op:1;--target-s:1;
+  --chroma-op:0;--chroma-x:0px;--flash-op:0;--bar-s:0;
+  --pulse-op:0;--pulse-s:.2;--pulse-x:64%;--pulse-y:76%;
+  --stage-op:0;--stage-y:12px;--phrase-op:0;--phrase-y:26px;
+  --glow-op:0;--odo-dec-op:1;--backdrop-op:0;--backdrop-s:1.12}
+#top .scene{cursor:zoom-in}
+#top.hero-deep .scene{cursor:zoom-out}
+#top .scene img.hero-layer{position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;display:block;pointer-events:none;transition:none}
+#top .scene img.hero-lona{z-index:1;opacity:var(--lona-op) !important;
+  transform:translate(var(--cam-x),var(--cam-y)) rotate(var(--cam-r))
+    scale(var(--lona-s)) !important;transform-origin:50% 58%;
+  -webkit-mask-image:radial-gradient(ellipse 88% 82% at 50% 52%,#000 62%,transparent 99%);
+  mask-image:radial-gradient(ellipse 88% 82% at 50% 52%,#000 62%,transparent 99%)}
+#top .scene img.hero-macro{z-index:1;opacity:var(--macro-op) !important;
+  transform:translate(calc(var(--macro-tx) + var(--cam-x)),
+      calc(var(--macro-ty) + var(--cam-y))) rotate(var(--cam-r))
+    scale(var(--macro-s)) !important;
+  transform-origin:48% 47%;
+  -webkit-mask-image:radial-gradient(ellipse 76% 66% at 50% 48%,#000 58%,transparent 98%);
+  mask-image:radial-gradient(ellipse 76% 66% at 50% 48%,#000 58%,transparent 98%)}
+/* cópia desfocada do macro (mesmo arquivo, já em cache): é ela que
+   faz a puxada de foco do pouso — nasce borrada por cima e some
+   conforme o foco crava, sem animar filter nenhum */
+#top .scene img.hero-macro-soft{z-index:1;opacity:var(--macro-soft-op) !important;
+  transform:translate(calc(var(--macro-tx) + var(--cam-x)),
+      calc(var(--macro-ty) + var(--cam-y))) rotate(var(--cam-r))
+    scale(calc(var(--macro-s)*1.035)) !important;
+  transform-origin:48% 47%;filter:blur(14px) saturate(1.25);
+  -webkit-mask-image:radial-gradient(ellipse 80% 70% at 50% 48%,#000 55%,transparent 98%);
+  mask-image:radial-gradient(ellipse 80% 70% at 50% 48%,#000 55%,transparent 98%)}
+#top.hero-dive-on .scene img.hero-base{transition:none !important;
+  opacity:var(--base-op) !important;
+  transform:translate(calc(var(--base-tx) + var(--cam-x)),
+      calc(var(--base-ty) + var(--cam-y))) rotate(var(--cam-r))
+    scale(var(--base-s)) !important;
+  transform-origin:50% 58% !important}
+#top.hero-dive-on .scene img.hero-base,
+#top.hero-dive-on .scene img.hero-layer,
+#top.hero-dive-on .hero-speed{will-change:transform,opacity}
+#top.hero-dive-on .scene::after,#top.hero-dive-on .scene::before{opacity:0}
+#top.hero-dive-on .grade{opacity:calc(1 - var(--hero-ui))}
+#top.hero-dive-on #microScope{opacity:var(--lens-op)}
+/* rastros radiais: linhas de velocidade fugindo do centro, como
+   o espaço passando — conic-gradient mascarado em anel, girando
+   e expandindo só por transform */
+.hero-speed{position:absolute;inset:-22%;z-index:3;pointer-events:none;
+  opacity:var(--speed-op);
+  transform:scale(var(--speed-s)) rotate(var(--speed-r));
+  background:repeating-conic-gradient(from 0deg at 50% 46%,
+    transparent 0deg 5deg,rgba(29,92,16,.30) 5.6deg 6.6deg,
+    transparent 7.2deg 11deg,rgba(217,249,157,.42) 11.6deg 12.4deg,
+    transparent 13deg 18deg,rgba(255,255,255,.30) 18.5deg 19.1deg,
+    transparent 19.7deg 24deg);
+  -webkit-mask-image:radial-gradient(circle at 50% 46%,transparent 12%,#000 40%,transparent 76%);
+  mask-image:radial-gradient(circle at 50% 46%,transparent 12%,#000 40%,transparent 76%)}
+/* vinheta de velocidade: as bordas escurecem e o centro fica
+   aceso — o desfoque de borda sem custo de blur por frame */
+.hero-vignette{position:absolute;inset:0;z-index:3;pointer-events:none;
+  opacity:var(--vig-op);
+  background:radial-gradient(ellipse 62% 56% at 50% 46%,transparent 52%,
+    rgba(8,19,13,.38) 82%,rgba(8,19,13,.72) 100%)}
+/* fundo da viagem no celular: a foto do prólogo é só a faixa
+   superior e o cartão vive em fluxo abaixo dela — sem este
+   fundo, o meio do mergulho mostrava um vazio branco onde
+   estava o cartão. É a lona escurecida tomando a tela toda
+   enquanto as camadas cruzam; no desktop a cena já é tela
+   cheia e ele nem existe. */
+.hero-backdrop{display:none;pointer-events:none}
+/* partículas passando pela câmera: canvas leve só durante a
+   viagem — riscos radiais fugindo do ponto de mergulho na ida
+   e voltando para dentro na volta, como atravessar poeira
+   em velocidade espacial */
+#heroWarp{position:absolute;inset:0;width:100%;height:100%;z-index:3;
+  display:block;pointer-events:none;opacity:0}
+#top.hero-dive-on #heroWarp{opacity:1}
+/* aberração cromática sutil nas bordas em alta velocidade:
+   franjas lime e ciano opostas, só no anel externo da tela */
+.hero-chroma{position:absolute;inset:-2%;z-index:3;pointer-events:none;
+  opacity:var(--chroma-op);transform:translateX(var(--chroma-x));
+  background:
+    radial-gradient(ellipse 72% 62% at 38% 50%,transparent 62%,rgba(163,230,53,.20) 88%,rgba(163,230,53,.34) 100%),
+    radial-gradient(ellipse 72% 62% at 62% 50%,transparent 62%,rgba(56,189,248,.14) 88%,rgba(56,189,248,.26) 100%);
+  -webkit-mask-image:radial-gradient(ellipse 68% 60% at 50% 48%,transparent 58%,#000 96%);
+  mask-image:radial-gradient(ellipse 68% 60% at 50% 48%,transparent 58%,#000 96%)}
+/* clarão de membrana: luz breve ao atravessar cada camada */
+.hero-flash{position:absolute;inset:0;z-index:3;pointer-events:none;
+  opacity:var(--flash-op);
+  background:radial-gradient(ellipse 58% 50% at 50% 46%,
+    rgba(247,254,231,.85),rgba(217,249,157,.38) 46%,transparent 74%)}
+/* halo vivo sobre o organismo já pousado: respira devagar */
+.hero-glow{position:absolute;inset:0;z-index:2;pointer-events:none;
+  opacity:var(--glow-op);mix-blend-mode:screen;
+  background:radial-gradient(ellipse 46% 38% at 50% 46%,
+    rgba(190,242,100,.34),rgba(101,163,13,.12) 52%,transparent 76%)}
+/* onda de choque: anel que expande no disparo e no pouso */
+.hero-pulse{position:absolute;z-index:4;left:var(--pulse-x);top:var(--pulse-y);
+  width:min(62vmin,560px);aspect-ratio:1;margin:0;border-radius:50%;
+  pointer-events:none;opacity:var(--pulse-op);
+  transform:translate(-50%,-50%) scale(var(--pulse-s));
+  border:2px solid rgba(217,249,157,.8);
+  box-shadow:0 0 34px rgba(163,230,53,.45),inset 0 0 34px rgba(163,230,53,.28)}
+/* barras de cinema da viagem: fecham na aceleração e assentam
+   no pouso, emoldurando o organismo como um plano de filme */
+.hero-bar{position:absolute;left:0;right:0;height:7.5vh;z-index:6;
+  pointer-events:none;background:linear-gradient(180deg,#050d08,#0a1a10);
+  transform:scaleY(var(--bar-s))}
+.hero-bar.top{top:0;transform-origin:top;box-shadow:inset 0 -1px 0 rgba(163,230,53,.35)}
+.hero-bar.bottom{bottom:0;transform-origin:bottom;
+  background:linear-gradient(0deg,#050d08,#0a1a10);
+  box-shadow:inset 0 1px 0 rgba(163,230,53,.35)}
+/* alvo discreto sobre a emenda: é para esse ponto que a foto
+   mergulha; o anel pulsa devagar como convite ao toque */
+.hero-target{position:absolute;z-index:4;left:64%;top:76%;width:38px;height:38px;
+  margin:-19px 0 0 -19px;border-radius:50%;pointer-events:none;
+  border:1.5px solid rgba(236,252,203,.85);
+  box-shadow:0 0 0 1px rgba(18,33,26,.35),0 0 18px rgba(101,163,13,.45),
+    inset 0 0 12px rgba(163,230,53,.35);
+  opacity:var(--target-op);transform:scale(var(--target-s))}
+.hero-target::before{content:"";position:absolute;left:50%;top:50%;
+  width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#d9f99d;
+  box-shadow:0 0 10px rgba(163,230,53,.95)}
+.hero-target::after{content:"";position:absolute;inset:-1.5px;border-radius:50%;
+  border:1.5px solid rgba(163,230,53,.65);
+  animation:heroTargetPulse 3.4s var(--ease) infinite}
+@keyframes heroTargetPulse{0%{transform:scale(1);opacity:.85}
+  55%,100%{transform:scale(1.85);opacity:0}}
+/* contador da viagem: instrumento escuro no canto, legível da
+   academia clara ao macro escuro, número gigante subindo */
+.hero-mag{position:absolute;z-index:8;right:clamp(1.1rem,4.5vw,4rem);
+  top:clamp(6rem,13svh,8.5rem);pointer-events:none;text-align:right;
+  padding:.85rem 1.15rem .95rem;border-radius:22px;color:#f7fee7;
+  background:rgba(8,19,13,.74);border:1px solid rgba(163,230,53,.5);
+  box-shadow:0 22px 50px rgba(8,19,13,.42),inset 0 1px 0 rgba(255,255,255,.22);
+  opacity:var(--mag-op);transform:scale(var(--mag-s));
+  transform-origin:100% 0}
+.hero-mag .hero-mag-num{display:block;font-family:"Archivo",sans-serif;
+  font-style:italic;font-weight:900;line-height:.9;letter-spacing:-.03em;
+  font-size:clamp(2.8rem,5.6vw,4.6rem);font-variant-numeric:tabular-nums;
+  text-shadow:0 0 26px rgba(163,230,53,.45)}
+.hero-mag .hero-mag-label{display:block;margin-top:.45rem;
+  font-family:"JetBrains Mono",monospace;font-size:.6rem;font-weight:700;
+  letter-spacing:.28em;text-transform:uppercase;color:#b7e28a}
+/* odômetro: cada algarismo é um tambor que rola de verdade —
+   o decimal gira rápido, a dezena arrasta, a centena só acorda
+   perto do fim; zeros à esquerda ficam apagados como num
+   instrumento, e o decimal some ao cravar nos ×400 */
+.hero-mag-num{display:flex;align-items:flex-start;justify-content:flex-end;
+  height:.9em}
+.hero-mag-num .odo-x{margin-right:.04em;width:.62em;flex:none;text-align:center}
+.odo{display:inline-block;width:.58em;flex:none;height:.9em;
+  overflow:hidden;vertical-align:top}
+.odo-strip{display:flex;flex-direction:column;will-change:transform}
+.odo-strip span{display:block;height:.9em;line-height:.9em;text-align:center}
+.odo.lead{opacity:.28}
+.odo-dec,.odo-comma{opacity:var(--odo-dec-op)}
+.odo-comma{width:.3em;flex:none;text-align:center;line-height:.9em}
+.hero-mag .hero-mag-track{display:block;height:3px;margin-top:.65rem;
+  border-radius:2px;background:rgba(163,230,53,.22);overflow:hidden}
+.hero-mag .hero-mag-track i{display:block;height:100%;border-radius:2px;
+  background:linear-gradient(90deg,#65a30d,#d9f99d);
+  transform:scaleX(var(--mag-track,0));transform-origin:left;
+  box-shadow:0 0 12px rgba(163,230,53,.7)}
+/* camada atravessada: rótulo discreto de instrumento, surge e
+   some a cada escala — tatame, emenda, lona, biofilme, organismo */
+.hero-stage{position:absolute;z-index:8;left:clamp(1.1rem,4.5vw,4rem);
+  top:clamp(6.2rem,13svh,8.5rem);pointer-events:none;
+  display:flex;align-items:center;gap:.85rem;color:#f7fee7;
+  opacity:var(--stage-op);transform:translateY(var(--stage-y));
+  text-shadow:0 2px 18px rgba(5,13,8,.65)}
+.hero-stage .hero-stage-num{font-family:"JetBrains Mono",monospace;
+  font-size:.62rem;font-weight:700;letter-spacing:.24em;color:#d9f99d;
+  border:1px solid rgba(163,230,53,.55);border-radius:999px;
+  padding:.42rem .62rem;background:rgba(8,19,13,.62)}
+.hero-stage .hero-stage-name{font-family:"Archivo Narrow",sans-serif;
+  font-weight:700;letter-spacing:.34em;text-transform:uppercase;
+  font-size:clamp(.78rem,1.6vw,1rem);white-space:nowrap}
+.hero-stage .hero-stage-ticks{display:flex;gap:.32rem;align-items:center}
+.hero-stage .hero-stage-ticks i{width:18px;height:3px;border-radius:2px;
+  background:rgba(247,254,231,.32);transition:background .3s}
+.hero-stage .hero-stage-ticks i.on{background:#a3e635;
+  box-shadow:0 0 10px rgba(163,230,53,.8)}
+/* frase do pouso: o plano final da viagem, sobre o organismo vivo */
+.hero-phrase{position:absolute;z-index:8;left:clamp(1.1rem,4.5vw,4rem);
+  bottom:clamp(2.4rem,8svh,4.6rem);max-width:min(560px,72vw);
+  pointer-events:none;color:#f7fee7;
+  opacity:var(--phrase-op);transform:translateY(var(--phrase-y))}
+.hero-phrase strong{display:block;font-family:"Cormorant Garamond",Georgia,serif;
+  font-style:italic;font-weight:600;line-height:1.02;
+  font-size:clamp(2.1rem,5.2vw,4.1rem);letter-spacing:-.01em;
+  text-shadow:0 3px 30px rgba(5,13,8,.8),0 1px 3px rgba(5,13,8,.7)}
+.hero-phrase strong em{color:#bef264}
+.hero-phrase span{display:block;margin-top:.7rem;
+  font-family:"JetBrains Mono",monospace;font-size:.62rem;font-weight:700;
+  letter-spacing:.3em;text-transform:uppercase;color:#d9f99d;
+  text-shadow:0 2px 14px rgba(5,13,8,.85)}
+/* durante o mergulho o cartão, o numeral gigante e a dica de
+   rolagem saem da frente — sobra a viagem */
+#top.hero-dive-on .prologue{opacity:calc(1 - var(--hero-ui)) !important;
+  transform:translateY(calc(var(--hero-ui)*30px))
+    scale(calc(1 - var(--hero-ui)*.035)) !important}
+#top.hero-deep .prologue,#top.hero-ui-gone .prologue{pointer-events:none}
+#top.hero-dive-on .mega{opacity:calc(.62*(1 - var(--hero-ui))) !important}
+#top.hero-dive-on .scroll-cue{opacity:calc(1 - var(--hero-ui)) !important}
+#top.hero-dive-on .micro-chip{background:rgba(8,19,13,.92);
+  border-color:rgba(190,242,100,.85);
+  box-shadow:0 14px 36px rgba(8,19,13,.45),0 0 0 1px rgba(163,230,53,.25),
+    0 0 26px rgba(101,163,13,.35)}
+#top.hero-deep .micro-chip{transform:scale(1.08)}
+#top.hero-deep .micro-chip:active{transform:scale(1.02)}
+body.hero-dive-active #reticle{opacity:0}
+@media(max-width:760px){
+  .hero-target{left:62%;top:74%;width:32px;height:32px;margin:-16px 0 0 -16px}
+  .hero-mag{right:.9rem;top:5.1rem;padding:.65rem .85rem .75rem;border-radius:18px}
+  .hero-mag .hero-mag-num{font-size:2.3rem}
+  .hero-mag .hero-mag-label{font-size:.54rem;letter-spacing:.2em}
+  #top.hero-dive-on .prologue{transform:translateY(calc(var(--hero-ui)*22px))
+    scale(calc(1 - var(--hero-ui)*.03)) !important}
+  /* no celular a foto do prólogo é só a faixa superior: durante
+     a viagem a lona e o macro tomam a tela inteira (fixed),
+     senão o mergulho terminava com metade da tela vazia onde
+     estava o cartão. Chip e contador ficam por cima, no lugar
+     onde o dedo tocou. */
+  #top.hero-dive-on .scene img.hero-layer{position:fixed;inset:0;
+    width:100vw;height:100vh;height:100dvh;z-index:7}
+  #top .scene img.hero-macro-soft{filter:blur(6px) saturate(1.2)}
+  #top.hero-dive-on .hero-backdrop{display:block;position:fixed;inset:0;
+    z-index:6;opacity:var(--backdrop-op);
+    transform:translate(var(--cam-x),var(--cam-y)) scale(var(--backdrop-s));
+    background:linear-gradient(180deg,rgba(8,19,13,.40),rgba(8,19,13,.70)),
+      url(__GRIMG_f0e36504a7__) center/cover no-repeat}
+  #top.hero-dive-on .hero-speed{position:fixed;inset:-22%;z-index:8}
+  #top.hero-dive-on .hero-vignette,
+  #top.hero-dive-on #heroWarp,
+  #top.hero-dive-on .hero-chroma,
+  #top.hero-dive-on .hero-flash,
+  #top.hero-dive-on .hero-glow{position:fixed;inset:0;z-index:8}
+  #top.hero-dive-on .hero-chroma{inset:-2%}
+  #top.hero-dive-on .hero-pulse{position:fixed;z-index:8}
+  #top.hero-dive-on .hero-bar{position:fixed;z-index:8;height:5.5vh}
+  #top.hero-dive-on .hero-stage{position:fixed;z-index:10;left:1rem;top:auto;
+    bottom:calc(6.4rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .hero-stage .hero-stage-name{font-size:.74rem;letter-spacing:.24em}
+  .hero-stage .hero-stage-ticks{display:none}
+  #top.hero-dive-on .hero-phrase{position:fixed;z-index:10;left:1rem;
+    max-width:calc(100vw - 2rem);
+    bottom:calc(6.2rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .hero-phrase strong{font-size:2.35rem}
+  #top.hero-dive-on .micro-chip{z-index:11}
+  #top.hero-dive-on .hero-mag{z-index:12}
+}
+@media (prefers-reduced-motion:reduce){
+  .hero-layer,.hero-speed,.hero-vignette,.hero-target,.hero-mag,
+  #heroWarp,.hero-chroma,.hero-flash,.hero-glow,.hero-pulse,.hero-bar,
+  .hero-stage,.hero-phrase{display:none !important}
+  #top .scene{cursor:auto}
+}
+
 @media (prefers-reduced-motion:reduce){#motes{display:none}}
 
 /* ---------- celular: foto de capítulo com push-in elástico ----------

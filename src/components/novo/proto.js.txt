@@ -812,15 +812,20 @@ document.querySelectorAll(".faq details").forEach(function(det){
      a animação roda sozinha ao entrar na tela, sem remontar no toque */
 })();
 
-/* ---------- microscópio do prólogo: zoom macro fotográfico ----------
-   Dentro da lente não vai a cena reduzida em nenhum momento: vai
-   o organismo, desde o primeiro instante. A lente desliza sobre o
-   tatame da primeira cena e, num push-in lento de cinema, puxa o
-   foco sobre uma colônia de bactérias translúcidas em macro
-   fotográfico sobre a trama da lona (assets/macro-bacteria.webp),
-   ocupando a maior parte da lente: entra desfocada, ganha nitidez
-   no assentamento,
-   respira com poeira em bokeh e volta a perder o foco ao sair.
+/* ---------- microscópio do prólogo: do olho nu ao macro ----------
+   A lente nasce longe, a ×1, como o olho nu sobre o tatame:
+   dentro dela vai a lona vinílica clara e lisa, com a emenda/
+   fresta visível (lona-vinilica)
+   e, no centro, só um pontinho verde quase invisível — a colônia
+   (macro-organismo-lona, 1600px: bacilos e cocos
+   translúcidos, úmidos e vivos em biofilme sobre a lona vinílica
+   escura e lisa, com a mesma emenda) reduzida a um grão.
+   É o pedido do Raphael: em vez de já nascer a ×6 com o organismo
+   grande, começar quase invisível e só revelar ao crescer.
+   A lente desliza sobre o tatame da primeira cena, puxa o foco
+   devagar sobre esse grão — entra desfocada, ganha nitidez no
+   assentamento, respira com poeira em bokeh e volta a perder o
+   foco ao sair — sem nunca entregar o organismo antes da viagem.
    A lente entra sozinha assim que a cena aparece — no desktop e no celular — passeando
    devagar pela faixa do piso; o mouse (ou o dedo) a assume com
    mola macia quando se move sobre a cena, e ao sair de cima dela
@@ -828,7 +833,15 @@ document.querySelectorAll(".faq details").forEach(function(det){
    No celular a lente é menor e proporcional à largura da tela,
    com a colônia e a poeira na mesma escala. Canvas 2D leve,
    rAF só enquanto a cena está visível, sem capturar gesto nem
-   travar a rolagem. */
+   travar a rolagem.
+
+   A viagem insólita mudou de lugar a pedido do Raphael: agora
+   quem mergulha até ×400 é a primeira imagem inteira (controlador
+   heroDive, logo abaixo), com zoom espacial rápido rumo à emenda.
+   A lente fica em repouso discreto a ×1 — passeia, mostra o grão
+   quase invisível e recolhe durante o mergulho da foto. O código
+   de mergulho da lente abaixo ficou dormente, só como reserva se
+   o controlador da foto não existir. */
 (function microScope(){
   var panel=document.getElementById("top"),
       scene=panel?panel.querySelector(".scene"):null,
@@ -837,15 +850,45 @@ document.querySelectorAll(".faq details").forEach(function(det){
   if(!panel||!scene||!cv||reduced)return;
   var ctx=cv.getContext("2d");
   if(!ctx)return;
-  var chipText=chip?chip.lastChild:null,chipMag="";
+  var chipMagEl=chip?chip.querySelector(".micro-mag"):null,
+      chipLabelEl=chip?chip.querySelector(".micro-label"):null,
+      chipHintEl=chip?chip.querySelector(".micro-hint"):null,chipState="";
   var W=0,H=0,raf=null,lastT=0,time=0,intensity=0,target=0,zoomT=0,
       visible=false,hovering=false,boostUntil=0,chipOn=false,
-      lastPointerMove=0,prevBox=null;
+      lastPointerMove=0,prevBox=null,
+      /* a viagem: diveT 0..1, alvo, pausa a ×400 e ease partilhado
+         entre o quadro (âncora/raio) e o desenho (escala/foco) */
+      diveT=0,diveTarget=0,diveHoldUntil=0,diveEase=0,prevDiveEase=0,
+      diveRate=0,divingClass=false,deepClass=false,tapStart=null;
   var lens={x:0,y:0,vx:0,vy:0,tx:0,ty:0,r:0,vr:0};
   /* ponto focal da foto macro: o centro da colônia de bactérias,
-     sobre a trama da lona */
-  var FOCAL_X=.49,FOCAL_Y=.52;
-  var macro=new Image(),macroSoft=null,macroReady=false;
+     sobre a lona vinílica */
+  var FOCAL_X=.48,FOCAL_Y=.47;
+  var macro=new Image(),macroSoft=null,macroReady=false,
+      colonySprite=null,colonySoft=null;
+  /* recorte da colônia com máscara elíptica de borda macia: é o
+     que permite o organismo nascer como um grão sobre a lona
+     clara (sem o quadrado da foto aparecer) e crescer até tomar
+     o vidro, quando a borda da máscara já ficou fora da lente */
+  function makeColonySprite(src,size){
+    var c=document.createElement("canvas");c.width=c.height=size;
+    var g=c.getContext("2d");if(!g)return null;
+    var sw=src.width||src.naturalWidth,sh=src.height||src.naturalHeight;
+    if(!sw||!sh)return null;
+    var crop=sw*.72;
+    g.drawImage(src,FOCAL_X*sw-crop/2,FOCAL_Y*sh-crop/2,crop,crop,
+      0,0,size,size);
+    g.globalCompositeOperation="destination-in";
+    g.save();g.translate(size/2,size/2);g.scale(1,.64);
+    var gr=g.createRadialGradient(0,0,size*.30,0,0,size*.5);
+    gr.addColorStop(0,"rgba(0,0,0,1)");
+    gr.addColorStop(.68,"rgba(0,0,0,1)");
+    gr.addColorStop(1,"rgba(0,0,0,0)");
+    g.fillStyle=gr;
+    g.beginPath();g.arc(0,0,size*.5,0,7);g.fill();
+    g.restore();
+    return c;
+  }
   macro.decoding="async";
   macro.onload=function(){
     macroReady=true;
@@ -854,10 +897,27 @@ document.querySelectorAll(".faq details").forEach(function(det){
     var c=document.createElement("canvas");c.width=c.height=192;
     var g=c.getContext("2d");
     if(g){g.drawImage(macro,0,0,192,192);macroSoft=c;}
+    colonySprite=makeColonySprite(macro,1024);
+    if(macroSoft)colonySoft=makeColonySprite(macroSoft,256);
     ensureLoop();
   };
-  macro.src="__GRIMG_78190a6cd2__"; /* cache-bust: nome novo p/ nao servir a macro antiga do cache */
+  /* ?v=5: força o navegador a buscar a macro nova na lona e
+     nunca reutilizar a imagem antiga guardada em cache */
+  macro.src="__GRIMG_556d9b9825__";
   if(macro.decode)macro.decode().catch(function(){});
+  /* a lona vinílica clara a olho nu: o fundo da lente a ×1,
+     que amplia, escurece e some conforme a colônia se revela */
+  var tatame=new Image(),tatameSoft=null,tatameReady=false;
+  tatame.decoding="async";
+  tatame.onload=function(){
+    tatameReady=true;
+    var c=document.createElement("canvas");c.width=c.height=192;
+    var g=c.getContext("2d");
+    if(g){g.drawImage(tatame,0,0,192,192);tatameSoft=c;}
+    ensureLoop();
+  };
+  tatame.src="__GRIMG_f0e36504a7__";
+  if(tatame.decode)tatame.decode().catch(function(){});
 
   /* poeira fotográfica: sprite radial macio, reutilizado em bokeh */
   function bokehSprite(){
@@ -874,10 +934,12 @@ document.querySelectorAll(".faq details").forEach(function(det){
   var seed=20261214;
   function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
   var dust=[],i2;
-  for(i2=0;i2<34;i2++){
+  /* poeira dentro da lente no mesmo espírito do campo ambiente:
+     ~40% menos pontos, mais fracos e subindo mais devagar */
+  for(i2=0;i2<20;i2++){
     dust.push({a:rnd()*Math.PI*2,d:Math.sqrt(rnd())*.92,
-      s:3+rnd()*17,alpha:.05+rnd()*.17,phase:rnd()*7,
-      rise:.004+rnd()*.01,sway:2+rnd()*6});
+      s:3+rnd()*15,alpha:.04+rnd()*.12,phase:rnd()*7,
+      rise:.003+rnd()*.007,sway:2+rnd()*5});
   }
   function smoother(t){t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);}
 
@@ -922,17 +984,42 @@ document.querySelectorAll(".faq details").forEach(function(det){
     /* o push-in macro dura ~5s; ao sair, recua um pouco mais rápido */
     if(target>0)zoomT=clamp(zoomT+dt/5.2,0,1);
     else zoomT=clamp(zoomT-dt/2.1,0,1);
+    /* a viagem até ×400: ~4,4s de mergulho, ~2,9s de volta, e uma
+       pausa de contemplação a ×400 antes de retornar sozinha.
+       Rolar para longe do prólogo desfaz a viagem sem cerimônia. */
+    if(!sceneLive&&diveTarget===1)setDive(0);
+    if(diveTarget>diveT)diveT=clamp(diveT+dt/4.4,0,1);
+    else if(diveTarget<diveT)diveT=clamp(diveT-dt/2.9,0,1);
+    if(diveTarget===1&&diveT>=1){
+      if(!diveHoldUntil)diveHoldUntil=now+3800;
+      else if(now>diveHoldUntil)setDive(0);
+    }
+    prevDiveEase=diveEase;
+    diveEase=smoother(diveT);
+    diveRate=dt>0?(diveEase-prevDiveEase)/dt:0;
+    var diving=diveT>.02,deep=diveT>.97&&diveTarget===1;
+    if(diving!==divingClass){divingClass=diving;panel.classList.toggle("micro-diving",diving);}
+    if(deep!==deepClass){deepClass=deep;panel.classList.toggle("micro-deep",deep);}
     var on=target>.5||intensity>.4;
     if(on!==chipOn){chipOn=on;panel.classList.toggle("micro-on",on);}
     if(intensity<=.01&&target===0){
+      diveT=0;diveEase=0;prevDiveEase=0;
       ctx.clearRect(0,0,W,H);prevBox=null;return;
     }
     time+=dt;
+    /* durante a viagem a lente abandona o passeio e ancora longe
+       do cartão — desktop à direita, celular no miolo alto da
+       foto — e fica lá, respirando, enquanto o mundo amplia
+       dentro dela; o mouse não a arrasta no meio do mergulho */
+    if(diving&&sceneLive){
+      if(mqMobile.matches){lens.tx=W*.56;lens.ty=H*.46;}
+      else{lens.tx=W*.71;lens.ty=H*.54;}
+    }
     /* sem mouse nem dedo guiando: a lente passeia devagar pelo
        tatame, num arco cinematográfico, enquanto o zoom avança —
        no desktop pelo piso livre à direita do cartão, no celular
        pelo miolo da foto */
-    if(!hovering&&!touchActive&&sceneLive){
+    else if(!hovering&&!touchActive&&sceneLive){
       if(mqMobile.matches){
         lens.tx=W*(.57+.15*Math.sin(time*.42));
         lens.ty=H*(.60+.07*Math.sin(time*.31+1.2));
@@ -941,7 +1028,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
            do miolo da cena até perto do trilho de capítulos, com
            uma segunda ondulação lenta por cima — passeio de câmera,
            nunca parada no mesmo ponto */
-        var minX=Math.min(W-190,Math.max(W*.54,545)),maxX=W-190;
+        var minX=Math.min(W-152,Math.max(W*.54,545)),maxX=W-152;
         if(maxX<minX)maxX=minX;
         var cx=(minX+maxX)/2,ax=(maxX-minX)/2;
         lens.tx=cx+ax*Math.sin(time*.34)+W*.018*Math.sin(time*.83+1.7);
@@ -959,11 +1046,17 @@ document.querySelectorAll(".faq details").forEach(function(det){
       lens.vx+=(stiff*(lens.tx-lens.x)-damp*lens.vx)*h;
       lens.vy+=(stiff*(lens.ty-lens.y)-damp*lens.vy)*h;
       lens.x+=lens.vx*h;lens.y+=lens.vy*h;
-      /* lente menor a pedido do Raphael: desktop ~20% menor que a
-         anterior (7% da largura, Ø~202 em 1440, teto Ø236);
-         celular bem menor, raio máximo de 42px */
-      var baseR=desk?clamp(W*.070,83,118):clamp(W*.108,30,42);
+      /* lente proporcional à tela nos dois casos: desktop ~20%
+         menor que a anterior, 7% da largura (Ø~203 em 1440,
+         Ø~236 em 1920); celular bem menor, até 42 de raio
+         (Ø~82 numa tela de 390) — presença de instrumento sobre
+         o piso, sem dominar a cena nem o cartão */
+      var baseR=desk?clamp(W*.0704,83,118):clamp(W*.105,34,42);
       var rT=baseR*clamp(easeOutBack(intensity,1.05),0,1.05);
+      /* na viagem o vidro também cresce — +55% no desktop, +75%
+         no celular, onde a lente nasce menor: é o mergulho, não
+         só a imagem dentro dela que amplia */
+      rT*=1+diveEase*(desk?.55:.75);
       if(desk)rT*=1+.02*Math.sin(time*.6); /* respiro lento do vidro */
       lens.vr+=((desk?38:46)*(rT-lens.r)-(desk?9.6:11.8)*lens.vr)*h;
       lens.r+=lens.vr*h;
@@ -972,80 +1065,185 @@ document.querySelectorAll(".faq details").forEach(function(det){
     raf=requestAnimationFrame(frame);
   }
 
-  /* o conteúdo da lente: a foto macro da colônia, com push-in e deriva */
-  function drawMacro(img,alpha,zoomEase){
+  /* o conteúdo da lente em duas camadas registadas no mesmo
+     centro e na mesma deriva: embaixo a lona clara do tatame
+     (o olho nu), por cima o grão da colônia, que cresce até
+     tomar o vidro. drawW é sempre a largura equivalente da foto
+     macro inteira — o sprite é o recorte de 72% dela — para a
+     escala final a ×400 ser exatamente a já aprovada. */
+  function drawColony(sprite,alpha,drawW,driftX,driftY){
+    if(!sprite||alpha<=.01)return;
+    var w=drawW*.72;
+    ctx.globalAlpha=clamp(alpha,0,1);
+    ctx.drawImage(sprite,lens.x-w/2+driftX,lens.y-w/2+driftY,w,w);
+    ctx.globalAlpha=1;
+  }
+  function drawTatame(img,alpha,drawW,driftX,driftY){
     if(!img||alpha<=.01)return;
-    /* a colônia ocupa ~metade da foto macro: com a foto a 1,22× o
-       diâmetro da lente ela já nasce grande dentro do vidro, e o
-       push-in até 1,5× (1,38× no celular, proporcional à lente
-       menor) a leva a ~3/4 da lente, com a trama da lona e o
-       desfoque das bordas em volta — organismo em macro, nunca a
-       foto da cena em miniatura */
-    var drawW=lens.r*2*lerp(1.12,mqMobile.matches?1.26:1.44,zoomEase)*(1+.012*Math.sin(time*.5)),
-        driftX=Math.sin(time*.23)*lens.r*.03,
-        driftY=Math.cos(time*.19)*lens.r*.025,
-        /* desktop: foco um pouco mais baixo na foto para a colônia
-           nascer no centro do vidro, não no terço inferior */
-        focalY=FOCAL_Y;
     ctx.globalAlpha=clamp(alpha,0,1);
     ctx.drawImage(img,
-      lens.x-FOCAL_X*drawW+driftX,lens.y-focalY*drawW+driftY,
-      drawW,drawW);
+      lens.x-.52*drawW+driftX,lens.y-.50*drawW+driftY,drawW,drawW);
     ctx.globalAlpha=1;
   }
   function draw(){
     /* limpa só a região da lente (anterior ∪ atual), não a tela
-       inteira a cada frame — mesmo visual, custo bem menor */
-    var pad=lens.r*2.15+12,
-        box=[lens.x-pad,lens.y-pad,pad*2,pad*2];
-    if(prevBox){
-      var ux=Math.min(prevBox[0],box[0]),uy=Math.min(prevBox[1],box[1]);
-      ctx.clearRect(ux,uy,
-        Math.max(prevBox[0]+prevBox[2],box[0]+box[2])-ux,
-        Math.max(prevBox[1]+prevBox[3],box[1]+box[3])-uy);
-    }else ctx.clearRect(0,0,W,H);
-    prevBox=box;
+       inteira a cada frame — mesmo visual, custo bem menor.
+       Durante a viagem o véu escuro cobre a cena inteira, então
+       aí (e só aí, por poucos segundos) limpa tudo. */
+    if(diveEase>.01){ctx.clearRect(0,0,W,H);prevBox=null;}
+    else{
+      var pad=lens.r*2.15+30,
+          box=[lens.x-pad,lens.y-pad,pad*2,pad*2];
+      if(prevBox){
+        var ux=Math.min(prevBox[0],box[0]),uy=Math.min(prevBox[1],box[1]);
+        ctx.clearRect(ux,uy,
+          Math.max(prevBox[0]+prevBox[2],box[0]+box[2])-ux,
+          Math.max(prevBox[1]+prevBox[3],box[1]+box[3])-uy);
+      }else ctx.clearRect(0,0,W,H);
+      prevBox=box;
+    }
     if(lens.r<6)return;
     var zoomEase=smoother(zoomT),
-        mag=lerp(2.1,mqMobile.matches?6.1:7.6,zoomEase),
-        /* a colônia está na lente desde o primeiro instante, com a
-           mesma intensidade do vidro — nada de cena em miniatura
-           antes dela */
-        macroAlpha=intensity,
+        /* o contador nasce a ×1, olho nu, e sobe em escala
+           logarítmica até pousar exato nos ×400 */
+        mag=Math.pow(400,diveEase),
+        /* o grão cresce em ritmo exponencial (multiplica em ritmo
+           constante, como um zoom de verdade), um fio atrasado em
+           relação ao contador: a ×1 é um pontinho de ~7% do vidro
+           (no celular um pouco maior, para não sumir de vez), por
+           volta de ×30 já é uma mancha verde reconhecível e a
+           ×400 os bacilos tomam a lente na escala já aprovada.
+           Na entrada o grão vem ainda menor e assenta no tamanho
+           de olho nu conforme o foco crava. */
+        scaleProg=Math.pow(diveEase,1.12),
+        restScale=mqMobile.matches?.17:.125,
+        finalScale=mqMobile.matches?1.26*3.0:1.44*3.4,
+        colonyScale=Math.exp(lerp(
+          Math.log(restScale*(.45+.55*zoomEase)),
+          Math.log(finalScale),scaleProg)),
+        driftAmp=1+diveEase*1.6,
+        driftX=Math.sin(time*.23)*lens.r*.03*driftAmp,
+        driftY=Math.cos(time*.19)*lens.r*.025*driftAmp,
+        colonyW=lens.r*2*colonyScale*
+          (1+.012*Math.sin(time*.5)+.02*diveEase*Math.sin(time*.45)+
+           (1-diveEase)*.035*Math.sin(time*1.6)),
+        /* a lona clara amplia junto, escurece e cede lugar ao
+           macro na segunda metade da viagem */
+        tatameAlpha=intensity*(1-smoother((scaleProg-.38)/.42)),
+        tatameW=lens.r*2*lerp(1.18,1.30,zoomEase)*
+          Math.pow(2.5,scaleProg),
+        /* a colônia está na lente desde o primeiro instante — só
+           que como um grão quase invisível, um fio mais fraco que
+           o vidro até começar a se revelar */
+        macroAlpha=intensity*(.88+.12*scaleProg),
         /* rack-focus: entra desfocada, o foco crava no meio do
-           push-in e depois só pulsa de leve a cada respiro */
+           push-in e depois só pulsa de leve a cada respiro. Na
+           viagem, três ondas de foco atravessam o caminho —
+           desfoca e crava, desfoca e crava — até cravar de vez
+           a ×400 (e o mesmo, ao contrário, na volta) */
         focusBlur=clamp((1-smoother(zoomT/.62))*.88+
-          Math.max(0,Math.sin(time*.55))*.12*(zoomT>.92?1:0),0,1);
+          Math.max(0,Math.sin(time*.55))*.12*(zoomT>.92?1:0)+
+          .85*Math.abs(Math.sin(diveT*Math.PI*3))*
+            Math.sin(Math.PI*clamp(diveT,0,1)),0,1);
+    /* o entorno escurece conforme se mergulha: a academia some e
+       sobra só o vidro aceso — sensação de entrar no microscópio */
+    if(diveEase>.01){
+      var dim=ctx.createRadialGradient(lens.x,lens.y,lens.r*.92,
+            lens.x,lens.y,lens.r*3.4);
+      dim.addColorStop(0,"rgba(8,19,13,0)");
+      dim.addColorStop(.45,"rgba(8,19,13,"+(.34*diveEase*intensity)+")");
+      dim.addColorStop(1,"rgba(8,19,13,"+(.58*diveEase*intensity)+")");
+      ctx.fillStyle=dim;ctx.fillRect(0,0,W,H);
+    }
     /* halo fotográfico em volta da lente */
     var glow=ctx.createRadialGradient(lens.x,lens.y,lens.r*.4,lens.x,lens.y,lens.r*2.1);
-    glow.addColorStop(0,"rgba(217,249,157,"+(.13*intensity)+")");
+    glow.addColorStop(0,"rgba(217,249,157,"+(.13*intensity+.1*diveEase)+")");
     glow.addColorStop(1,"rgba(217,249,157,0)");
     ctx.fillStyle=glow;
     ctx.fillRect(lens.x-lens.r*2.1,lens.y-lens.r*2.1,lens.r*4.2,lens.r*4.2);
+    /* poeira virando rastro radial enquanto a ampliação se move:
+       os riscos nascem do vidro e fogem para fora no mergulho (e
+       voltam para dentro na saída) — a velocidade da viagem.
+       A fase vem do próprio diveEase, então o rastro só anda
+       quando o zoom anda. */
+    var streak=clamp(Math.abs(diveRate)*2.6,0,1);
+    if(streak>.03){
+      ctx.lineCap="round";
+      for(var s3=0;s3<dust.length;s3++){
+        var sp=dust[s3],
+            cyc=(sp.d*3+diveEase*2.4)%1,
+            r1=lens.r*(1.06+cyc*1.9),
+            r2=r1+lens.r*.34*streak,
+            ca=Math.cos(sp.a),sa=Math.sin(sp.a);
+        ctx.strokeStyle="rgba(217,249,157,"+
+          (streak*.5*Math.sin(Math.PI*cyc)*intensity)+")";
+        ctx.lineWidth=1.3;
+        ctx.beginPath();
+        ctx.moveTo(lens.x+ca*r1,lens.y+sa*r1);
+        ctx.lineTo(lens.x+ca*r2,lens.y+sa*r2);
+        ctx.stroke();
+      }
+    }
     ctx.save();
     ctx.beginPath();ctx.arc(lens.x,lens.y,lens.r,0,7);ctx.clip();
-    /* fundo da lente enquanto a macro carrega: verde-escuro do
-       tatame em sombra, nunca a foto da cena */
-    ctx.fillStyle="rgba(24,38,30,"+(.92*intensity)+")";
+    /* fundo da lente: verde-escuro do tatame em sombra — é ele
+       que aparece conforme a lona clara some na viagem, e
+       também enquanto as fotos carregam */
+    ctx.fillStyle="rgba(24,38,30,"+(.95*intensity)+")";
     ctx.fillRect(lens.x-lens.r,lens.y-lens.r,lens.r*2,lens.r*2);
+    if(tatameReady&&tatameAlpha>.01){
+      /* a lona desfocada é a base e a nítida entra por cima: a
+         puxada de foco da entrada é um crossfade, como o olho
+         focando no piso */
+      if(tatameSoft)drawTatame(tatameSoft,tatameAlpha,tatameW,
+        driftX,driftY);
+      drawTatame(tatame,tatameAlpha*(1-focusBlur*.85),tatameW,
+        driftX,driftY);
+      /* véu verde que aprofunda a lona conforme se mergulha,
+         até ela virar a sombra do macro */
+      ctx.fillStyle="rgba(16,34,22,"+
+        (.42*scaleProg*tatameAlpha)+")";
+      ctx.fillRect(lens.x-lens.r,lens.y-lens.r,lens.r*2,lens.r*2);
+    }
     if(macroReady){
-      /* a macro desfocada é a base opaca e a nítida entra por cima:
-         a puxada de foco é um crossfade, como numa lente de
-         verdade, com o organismo visível o tempo todo */
-      if(macroSoft)drawMacro(macroSoft,macroAlpha,zoomEase);
-      drawMacro(macro,macroAlpha*(1-focusBlur),zoomEase);
+      /* o grão desfocado é a base e o nítido entra por cima, no
+         mesmo crossfade de foco; a camada desfocada um fio maior
+         e deslocada vaza pelas bordas nas ondas de foco da
+         viagem, como franja de lente de verdade */
+      if(colonySoft)drawColony(colonySoft,macroAlpha,
+        colonyW*(1+.035*diveEase),
+        driftX+3*diveEase,driftY-2*diveEase);
+      drawColony(colonySprite,macroAlpha*(1-focusBlur),colonyW,
+        driftX,driftY);
+      /* brilho do grão a olho nu: um halo mínimo pulsando sobre
+         o pontinho, para o olho achar o que quase não se vê —
+         some assim que a colônia começa a se revelar */
+      if(scaleProg<.25){
+        var glint=(1-scaleProg/.25)*intensity*
+          (.5+.5*Math.sin(time*1.6));
+        var gg=ctx.createRadialGradient(
+          lens.x+driftX,lens.y+driftY,0,
+          lens.x+driftX,lens.y+driftY,Math.max(colonyW*.55,10));
+        gg.addColorStop(0,"rgba(190,242,100,"+(.28*glint)+")");
+        gg.addColorStop(1,"rgba(190,242,100,0)");
+        ctx.fillStyle=gg;
+        ctx.fillRect(lens.x-lens.r,lens.y-lens.r,lens.r*2,lens.r*2);
+      }
     }
     /* poeira em bokeh flutuando dentro da lente, na escala dela:
        lente menor no celular, poeira proporcionalmente menor */
-    var dustScale=clamp(lens.r/120,.35,1.15);
+    var dustScale=clamp(lens.r/120,.38,1.15)*(.55+.45*diveEase)*
+      (1+diveEase*.9);
     for(var j=0;j<dust.length;j++){
       var p=dust[j],
           ang=p.a+time*.02,
-          rr=p.d*lens.r,
+          rr=p.d*lens.r*(1+diveEase*.22),
           px=lens.x+Math.cos(ang)*rr+Math.sin(time*.4+p.phase)*p.sway*dustScale,
           py=lens.y+Math.sin(ang)*rr-((time*p.rise+p.phase)%1)*lens.r*.35+lens.r*.18,
           ps=p.s*dustScale;
-      ctx.globalAlpha=intensity*p.alpha*(.65+.35*Math.sin(time*.8+p.phase));
+      ctx.globalAlpha=intensity*p.alpha*(.3+.7*diveEase)*
+        (1+diveEase*.8)*
+        (.65+.35*Math.sin(time*.8+p.phase));
       ctx.drawImage(bokeh,px-ps,py-ps,ps*2,ps*2);
     }
     ctx.globalAlpha=1;
@@ -1053,12 +1251,15 @@ document.querySelectorAll(".faq details").forEach(function(det){
     var vin=ctx.createRadialGradient(lens.x,lens.y,lens.r*.45,lens.x,lens.y,lens.r);
     vin.addColorStop(0,"rgba(255,255,255,"+(.05*intensity)+")");
     vin.addColorStop(.78,"rgba(10,24,16,0)");
-    vin.addColorStop(1,"rgba(10,24,16,"+(.34*intensity)+")");
+    vin.addColorStop(1,"rgba(10,24,16,"+
+      (.34*intensity*(.45+.55*scaleProg))+")");
     ctx.fillStyle=vin;
     ctx.fillRect(lens.x-lens.r,lens.y-lens.r,lens.r*2,lens.r*2);
     ctx.restore();
     /* aro fino de vidro com brilho especular, sem enfeite cartoon */
     ctx.globalAlpha=intensity;
+    ctx.strokeStyle="rgba(20,40,25,.20)";ctx.lineWidth=2.4;
+    ctx.beginPath();ctx.arc(lens.x,lens.y,lens.r+1,0,7);ctx.stroke();
     ctx.strokeStyle="rgba(236,252,203,.85)";ctx.lineWidth=1.4;
     ctx.beginPath();ctx.arc(lens.x,lens.y,lens.r,0,7);ctx.stroke();
     ctx.strokeStyle="rgba(163,230,53,.28)";ctx.lineWidth=1;
@@ -1073,19 +1274,50 @@ document.querySelectorAll(".faq details").forEach(function(det){
       ctx.lineTo(lens.x+Math.cos(a2)*(lens.r-2),lens.y+Math.sin(a2)*(lens.r-2));
       ctx.stroke();
     }
-    ctx.fillStyle="rgba(236,252,203,.8)";
-    ctx.beginPath();ctx.arc(lens.x,lens.y,1.8,0,7);ctx.fill();
+    ctx.fillStyle="rgba(236,252,203,"+(.45+.35*diveEase)+")";
+    ctx.beginPath();
+    ctx.arc(lens.x,lens.y,lerp(.9,1.8,diveEase),0,7);ctx.fill();
     ctx.globalAlpha=1;
-    /* leitura da ampliação no chip, acompanhando o push-in */
-    if(chipText){
-      var label="Macro · bactéria ×"+mag.toFixed(1).replace(".",",");
-      if(label!==chipMag){chipMag=label;chipText.textContent=label;}
+    /* convite discreto: um anel que se expande e some a cada
+       ~3,4s enquanto a lente está assentada e parada na
+       ampliação normal — "toca aqui" sem texto nem seta */
+    if(diveT<=0&&zoomT>.9&&intensity>.85){
+      var ringPh=(time%3.4)/1.15;
+      if(ringPh<1){
+        ctx.strokeStyle="rgba(163,230,53,"+(.4*(1-ringPh)*intensity)+")";
+        ctx.lineWidth=1.6;
+        ctx.beginPath();
+        ctx.arc(lens.x,lens.y,lens.r+7+ringPh*22,0,7);
+        ctx.stroke();
+      }
+    }
+    /* leitura da ampliação no chip, em tempo real: uma casa
+       decimal no mundo pequeno, inteiros acelerando na viagem,
+       e a dica do próximo toque conforme o estado. Durante a
+       viagem na foto quem escreve no chip é ela — a lente em
+       repouso não sobrescreve o contador. */
+    if(chipMagEl&&!panel.classList.contains("hero-dive-on")){
+      var magTxt="×"+(mag<1.05?"1":
+            mag<10?mag.toFixed(1).replace(".",","):
+            String(Math.round(mag))),
+          label=mag<6?"Olho nu":
+            mag<30?"Lona do tatame":
+            mag<140?"Colônia surgindo":"Macro · bactéria",
+          hint=diveTarget===1?(diveT>.97?"toque p/ voltar":"mergulhando…"):
+            (diveT>.02?"voltando…":"toque na foto p/ ×400"),
+          state=magTxt+"|"+label+"|"+hint;
+      if(state!==chipState){
+        chipState=state;
+        chipMagEl.textContent=magTxt;
+        if(chipLabelEl)chipLabelEl.textContent=label;
+        if(chipHintEl)chipHintEl.textContent=hint;
+      }
     }
   }
 
   function pointAt(e){
     var r=scene.getBoundingClientRect();
-    var mx2=mqMobile.matches?48:124;
+    var mx2=mqMobile.matches?48:120;
     lens.tx=clamp(e.clientX-r.left,mx2,Math.max(mx2,W-mx2));
     /* a lente vive sobre o piso: mesmo apontando para a parede,
        ela desliza pela faixa do tatame */
@@ -1094,23 +1326,80 @@ document.querySelectorAll(".faq details").forEach(function(det){
   function overCard(e){
     return e.target&&e.target.closest&&e.target.closest(".prologue,a,button");
   }
+  /* o alvo do toque é generoso: a lente passeia e, no desktop,
+     persegue o mouse com mola — exigir o centro exato frustraria
+     o clique. Raio de toque bem maior que o vidro, nos dois. */
+  function onLens(e){
+    var r=scene.getBoundingClientRect(),
+        dx=e.clientX-r.left-lens.x,dy=e.clientY-r.top-lens.y,
+        hit=Math.max(lens.r*1.7,mqMobile.matches?64:96);
+    return intensity>.5&&dx*dx+dy*dy<hit*hit;
+  }
+  function setDive(v){
+    diveTarget=v;diveHoldUntil=0;
+    if(v===1){hovering=false;boostUntil=performance.now()+14000;}
+    if(chip){
+      chip.setAttribute("aria-pressed",v===1?"true":"false");
+      chip.setAttribute("aria-label",v===1?
+        "Voltar ao olho nu, sem ampliação":
+        "Mergulhar na foto da academia, do olho nu até 400 vezes");
+    }
+    ensureLoop();
+  }
+  /* a viagem principal agora é na primeira imagem (controlador
+     logo abaixo); a lente só mergulha sozinha se ele não existir */
+  function toggleDive(){
+    if(window.__heroDiveToggle){window.__heroDiveToggle();return;}
+    setDive(diveTarget===1?0:1);
+  }
+  if(chip)chip.addEventListener("click",toggleDive);
   panel.addEventListener("pointermove",function(e){
     if(e.pointerType==="mouse"||e.pointerType==="pen"){
       lastPointerMove=performance.now();
       /* sobre o cartão o mouse não guia — mas a lente continua
          visível passeando pelo piso, não some */
-      if(overCard(e)){hovering=false;ensureLoop();return;}
+      if(overCard(e)){hovering=false;panel.classList.remove("micro-hot");
+        ensureLoop();return;}
+      panel.classList.toggle("micro-hot",onLens(e));
+      /* no meio da viagem na foto o mouse não guia a lente —
+         ela está recolhida e quem se move é a imagem */
+      if(diveT>.02||panel.classList.contains("hero-dive-on")){
+        hovering=false;ensureLoop();return;}
       hovering=true;pointAt(e);ensureLoop();
-    }else if(performance.now()<boostUntil&&!overCard(e)){
+    }else if(performance.now()<boostUntil&&!overCard(e)&&diveT<=.02&&
+        !panel.classList.contains("hero-dive-on")){
       pointAt(e);ensureLoop();
     }
   },{passive:true});
-  panel.addEventListener("pointerleave",function(){hovering=false;ensureLoop();});
+  panel.addEventListener("pointerleave",function(){
+    hovering=false;panel.classList.remove("micro-hot");ensureLoop();});
+  /* toque curto na primeira imagem = viagem espacial; arrastar
+     para rolar a página nunca dispara (o gesto vira rolagem, o
+     pointercancel limpa o registro e o deslocamento também
+     reprova o toque). O cartão e os botões ficam de fora. */
   panel.addEventListener("pointerdown",function(e){
-    if(overCard(e))return;
+    if(overCard(e)){tapStart=null;return;}
     boostUntil=performance.now()+5200;
-    pointAt(e);ensureLoop();
+    tapStart={x:e.clientX,y:e.clientY,t:performance.now(),
+      lens:onLens(e),deep:diveTarget===1||diveT>.5};
+    if(!tapStart.lens&&diveT<=.02&&
+        !panel.classList.contains("hero-dive-on"))pointAt(e);
+    ensureLoop();
   },{passive:true});
+  panel.addEventListener("pointerup",function(e){
+    if(!tapStart||overCard(e)){tapStart=null;return;}
+    var dx=e.clientX-tapStart.x,dy=e.clientY-tapStart.y,
+        quick=performance.now()-tapStart.t<700,
+        still=dx*dx+dy*dy<144;
+    /* qualquer ponto da foto mergulha; já mergulhado, qualquer
+       ponto volta. Sem o controlador da foto, volta a regra
+       antiga: só a lente (ou o chip) mergulha. */
+    if(quick&&still&&(window.__heroDiveToggle||tapStart.lens||tapStart.deep))
+      toggleDive();
+    tapStart=null;
+  },{passive:true});
+  panel.addEventListener("pointercancel",function(){tapStart=null;},
+    {passive:true});
   window.addEventListener("scroll",function(){
     if(hovering&&window.scrollY>window.innerHeight*.6)hovering=false;
     /* voltando ao prólogo o loop religa e a lente reaparece sozinha
@@ -1123,6 +1412,362 @@ document.querySelectorAll(".faq details").forEach(function(det){
       if(visible)ensureLoop();
     },{threshold:[0,.22,.5]}).observe(panel);
   }else{visible=true;ensureLoop();}
+})();
+
+/* ================= a viagem na primeira imagem =================
+   Toque curto na foto do prólogo (ou no chip) e a própria imagem
+   viaja em atos, como um plano de cinema:
+   1) antecipação — a foto recua um fio, respira, o alvo na
+      emenda incha: o estilingue antes do disparo;
+   2) aceleração espacial — push-in exponencial rumo à emenda,
+      partículas passando pela câmera, rastros radiais, vinheta,
+      aberração cromática nas bordas e tremor leve de câmera;
+   3) camadas de escala atravessadas com rótulo discreto —
+      tatame, emenda da lona, superfície da lona, biofilme,
+      organismo — e o contador ×1 → ×400 como odômetro;
+   4) desaceleração e pouso a ×400 com puxada de foco, o
+      organismo vivo pulsando em tela cheia e a frase do plano;
+   5) a volta pelo mesmo caminho, ao contrário.
+   O ritmo nunca é linear: lento no início, rápido no meio,
+   suave no pouso (curva por pontos de controle abaixo).
+   Só transform/opacity nas imagens que a página já tinha e um
+   canvas leve de partículas — nenhum asset novo, nenhum vídeo.
+   A lupa recolhe durante a viagem e volta a passear em repouso
+   quando ela termina. Toque de novo, Esc, rolar para longe ou
+   uma pausa de contemplação a ×400 trazem de volta. */
+(function heroDive(){
+  var panel=document.getElementById("top"),
+      scene=panel?panel.querySelector(".scene"):null,
+      chip=panel?panel.querySelector(".micro-chip"):null;
+  if(!panel||!scene||reduced)return;
+  var magLabel=panel.querySelector(".hero-mag-label"),
+      chipMag=chip?chip.querySelector(".micro-mag"):null,
+      chipLabel=chip?chip.querySelector(".micro-label"):null,
+      chipHint=chip?chip.querySelector(".micro-hint"):null,
+      stageNum=panel.querySelector(".hero-stage-num"),
+      stageName=panel.querySelector(".hero-stage-name"),
+      stageTicks=panel.querySelectorAll(".hero-stage-ticks i"),
+      warp=document.getElementById("heroWarp"),
+      wctx=warp?warp.getContext("2d"):null;
+  /* tambores do odômetro: 0–9 e um 0 extra no fim para a
+     virada do algarismo não rolar para trás */
+  var odos=[];
+  panel.querySelectorAll("[data-odo]").forEach(function(el){
+    var strip=document.createElement("span");
+    strip.className="odo-strip";
+    for(var d=0;d<=10;d++){
+      var s=document.createElement("span");
+      s.textContent=String(d%10);strip.appendChild(s);
+    }
+    el.appendChild(strip);
+    odos.push({el:el,strip:strip,place:parseFloat(el.getAttribute("data-odo"))});
+  });
+  var STAGES=[
+    {n:"01",name:"Tatame",a:.015,b:.20},
+    {n:"02",name:"Emenda da lona",a:.23,b:.42},
+    {n:"03",name:"Superfície da lona",a:.45,b:.63},
+    {n:"04",name:"Biofilme",a:.66,b:.83},
+    {n:"05",name:"Organismo",a:.85,b:.965}
+  ];
+  /* ritmo da viagem: tempo (p) → profundidade (e). Recuo,
+     disparo, pico de velocidade no meio, pouso macio. */
+  var KEYS=[[0,0],[.055,-.02],[.12,.012],[.22,.09],[.36,.32],
+            [.5,.60],[.64,.82],[.78,.94],[.9,.988],[1,1]];
+  function journey(p){
+    p=clamp(p,0,1);
+    var i=0;
+    while(i<KEYS.length-2&&p>KEYS[i+1][0])i++;
+    var x0=KEYS[i][0],y0=KEYS[i][1],x1=KEYS[i+1][0],y1=KEYS[i+1][1],
+        h=x1-x0,u=h>0?(p-x0)/h:0,
+        m0=i===0?(y1-y0)/h:
+          (KEYS[i+1][1]-KEYS[i-1][1])/(KEYS[i+1][0]-KEYS[i-1][0]),
+        m1=i===KEYS.length-2?(y1-y0)/h:
+          (KEYS[i+2][1]-KEYS[i][1])/(KEYS[i+2][0]-KEYS[i][0]),
+        u2=u*u,u3=u2*u;
+    return clamp((2*u3-3*u2+1)*y0+(u3-2*u2+u)*h*m0+
+      (-2*u3+3*u2)*y1+(u3-u2)*h*m1,-.035,1);
+  }
+  /* partículas da aceleração: sementes fixas, fase amarrada à
+     profundidade — na volta elas fluem para dentro sozinhas */
+  var parts=[],seed=20261214;
+  function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
+  for(var pi=0;pi<(mqMobile.matches?64:110);pi++){
+    parts.push({a:rnd()*Math.PI*2,ph:rnd(),sf:.75+rnd()*.7,
+      s:.6+rnd()*1.1,k:pi%5});
+  }
+  var t=0,target=0,raf=null,lastT=0,prevE=0,holdTimer=null,
+      durOut=3.1,chipState="",stageIdx=-1,leadState="",
+      W=0,H=0,WW=0,WH=0,drift=0;
+  function seg(e,a,b){return clamp((e-a)/(b-a),0,1);}
+  function ss(x){x=clamp(x,0,1);return x*x*x*(x*(x*6-15)+10);}
+  function gauss(e,c,w){var d=(e-c)/w;return Math.exp(-d*d);}
+  function measure(){W=scene.clientWidth||W;H=scene.clientHeight||H;}
+  function setVar(name,value){panel.style.setProperty(name,value);}
+  function drawWarp(e,speedNorm,deepAmt,now){
+    if(!wctx||!warp)return;
+    var cw=warp.clientWidth,ch=warp.clientHeight;
+    if(!cw||!ch)return;
+    if(cw!==WW||ch!==WH){
+      WW=cw;WH=ch;
+      var dpr=Math.min(window.devicePixelRatio||1,mqMobile.matches?1.25:1.5);
+      warp.width=Math.round(WW*dpr);warp.height=Math.round(WH*dpr);
+      wctx.setTransform(dpr,0,0,dpr,0,0);
+    }
+    wctx.clearRect(0,0,WW,WH);
+    var inten=clamp(speedNorm*1.15,0,1);
+    if(inten<.02&&deepAmt<.05)return;
+    var mobile=mqMobile.matches,
+        travel=ss(seg(e,0,.45)),
+        cx=lerp((mobile?.62:.64)*WW,(mobile?.50:.54)*WW,travel),
+        cy=lerp((mobile?.47:.76)*WH,(mobile?.42:.44)*WH,travel),
+        maxR=Math.sqrt(WW*WW+WH*WH)*.62,
+        count=mobile?52:96;
+    wctx.lineCap="round";
+    for(var i=0;i<count;i++){
+      var pt=parts[i],
+          ph=(pt.ph+e*2.6*pt.sf+drift)%1;
+      if(ph<0)ph+=1;
+      var r=(.04+Math.pow(ph,1.7)*.96)*maxR,
+          ca=Math.cos(pt.a),sa=Math.sin(pt.a),
+          x=cx+ca*r,y=cy+sa*r*.82,
+          len=(6+ph*74)*inten*(mobile?.7:1),
+          alpha=Math.sin(Math.PI*ph)*
+            ((.10+.55*inten)*(.35+.65*ph)+deepAmt*.16);
+      if(alpha<.012)continue;
+      wctx.strokeStyle=pt.k===0?"rgba(29,92,16,"+(alpha*.85)+")":
+        pt.k===1?"rgba(247,254,231,"+alpha+")":
+        "rgba(190,242,100,"+alpha+")";
+      wctx.lineWidth=.8+ph*2.2*pt.s;
+      wctx.beginPath();
+      wctx.moveTo(x-ca*len,y-sa*len*.82);
+      wctx.lineTo(x,y);
+      wctx.stroke();
+      /* algumas viram bokeh grande passando perto da câmera */
+      if(i%6===0&&ph>.45){
+        wctx.fillStyle="rgba(217,249,157,"+(alpha*.30)+")";
+        wctx.beginPath();
+        wctx.arc(x,y,(2+ph*15)*pt.s*(.4+.6*inten),0,7);
+        wctx.fill();
+      }
+    }
+  }
+  function render(p,e,vel,now){
+    if(!W||!H)measure();
+    var mobile=mqMobile.matches,
+        ec=clamp(e,0,1),
+        anticip=clamp(-e/.02,0,1),
+        /* ponto da emenda para onde a câmera mergulha e onde o
+           alvo pulsa em repouso */
+        fx=(mobile?.62:.64)*W,fy=(mobile?.74:.76)*H,
+        /* repouso idêntico ao enquadramento que o filme/celular
+           já mostram, para o primeiro frame não saltar */
+        s0=mobile?1.02:1.09,
+        tx0=mobile?0:W*.012,ty0=mobile?0:-H*.0112,
+        ox=W*.5,oy=H*(mobile?.58:.6496),
+        d0x=ox+tx0+s0*(fx-ox),d0y=oy+ty0+s0*(fy-oy),
+        travel=ss(seg(e,0,.45)),
+        dx=lerp(d0x,(mobile?.50:.54)*W,travel),
+        dy=lerp(d0y,(mobile?.40:.44)*H,travel),
+        speedNorm=clamp(vel*2.1,0,1),
+        deepAmt=ss(seg(e,.90,1)),
+        macroOp=ss(seg(e,.58,.78));
+    /* ato 1: o recuo — a foto afasta um fio e o ponto de
+       mergulho é puxado para o centro, como quem mira */
+    dx=lerp(dx,W*.52,anticip*.10);
+    dy=lerp(dy,H*.50,anticip*.08);
+    var baseS=s0*Math.exp(Math.log(7.6)*seg(e,0,.52))*(1-.045*anticip),
+        /* tremor de câmera proporcional à velocidade */
+        shake=speedNorm*speedNorm*(mobile?2.2:4.2),
+        camX=Math.sin(now*.047)*shake+Math.sin(now*.031+1.7)*shake*.6,
+        camY=Math.cos(now*.053)*shake*.8+Math.sin(now*.037)*shake*.4,
+        /* organismo vivo no pouso: respira e flutua devagar */
+        breath=deepAmt*Math.sin(now*.00145),
+        floatX=deepAmt*Math.sin(now*.00062)*(mobile?5:9),
+        floatY=deepAmt*Math.cos(now*.00083)*(mobile?4:7),
+        macroS=Math.exp(lerp(Math.log(.62),Math.log(1.22),
+          seg(e,.56,1)))*(1+.014*breath+
+          .010*deepAmt*Math.sin(now*.0021+1.3)),
+        /* puxada de foco: borrado ao chegar, crava no pouso e
+           depois só um véu vivo pulsando sobre o organismo */
+        focusSoft=clamp(ss(seg(e,.56,.68))*
+          (1-ss(seg(e,.86,.985)))*.92+
+          deepAmt*(.10+.06*Math.sin(now*.00145+2)),0,1);
+    setVar("--hero-ui",Math.max(ss(seg(p,.06,.30)),anticip*.10).toFixed(3));
+    setVar("--base-s",baseS.toFixed(3));
+    setVar("--base-tx",(dx-ox-baseS*(fx-ox)).toFixed(1)+"px");
+    setVar("--base-ty",(dy-oy-baseS*(fy-oy)).toFixed(1)+"px");
+    setVar("--base-op",(1-ss(seg(e,.36,.54))).toFixed(3));
+    setVar("--lona-op",(ss(seg(e,.30,.46))*
+      (1-ss(seg(e,.66,.84)))).toFixed(3));
+    setVar("--lona-s",Math.exp(lerp(Math.log(1.05),Math.log(3.1),
+      seg(e,.28,.80))).toFixed(3));
+    setVar("--macro-op",macroOp.toFixed(3));
+    setVar("--macro-soft-op",(macroOp*focusSoft).toFixed(3));
+    setVar("--macro-s",macroS.toFixed(3));
+    setVar("--macro-tx",(((mobile?.02:.04)*W*macroOp)+floatX).toFixed(1)+"px");
+    setVar("--macro-ty",floatY.toFixed(1)+"px");
+    setVar("--cam-x",camX.toFixed(1)+"px");
+    setVar("--cam-y",camY.toFixed(1)+"px");
+    setVar("--cam-r",(Math.sin(now*.021)*speedNorm*.35).toFixed(3)+"deg");
+    setVar("--speed-op",(speedNorm*.80).toFixed(3));
+    setVar("--speed-s",(1+ec*1.7).toFixed(3));
+    setVar("--speed-r",(ec*16).toFixed(2)+"deg");
+    setVar("--vig-op",clamp(.34*ec+.45*speedNorm,0,.8).toFixed(3));
+    setVar("--chroma-op",(speedNorm*speedNorm*.85).toFixed(3));
+    setVar("--chroma-x",(Math.sin(now*.04)*speedNorm*6).toFixed(1)+"px");
+    setVar("--flash-op",clamp((gauss(e,.52,.045)*.30+
+      gauss(e,.79,.04)*.24)*clamp(vel*3.2,0,1),0,.34).toFixed(3));
+    setVar("--bar-s",clamp((ss(seg(e,.02,.18))*.62+
+      speedNorm*.38)*(1-.25*deepAmt),0,1).toFixed(3));
+    setVar("--glow-op",clamp(deepAmt*(.55+.30*Math.sin(now*.00145)),
+      0,.9).toFixed(3));
+    setVar("--backdrop-op",(ss(seg(p,.04,.26))*
+      (1-macroOp*.9)).toFixed(3));
+    setVar("--backdrop-s",(1.12+ec*.55).toFixed(3));
+    setVar("--lens-op",(1-seg(p,.02,.16)).toFixed(3));
+    setVar("--target-op",(1-seg(e,0,.10)).toFixed(3));
+    setVar("--target-s",(1+anticip*.55+
+      anticip*Math.sin(now*.012)*.08).toFixed(3));
+    /* ondas de choque: disparo e pouso (e o pouso em casa, na volta) */
+    var lq=seg(p,.10,.32),
+        launchOp=(1-lq)*ss(seg(p,.10,.14))*.75,
+        kq=seg(e,.905,.995),
+        landOp=(1-kq)*ss(seg(e,.905,.93))*.8;
+    if(landOp>launchOp){
+      setVar("--pulse-op",landOp.toFixed(3));
+      setVar("--pulse-s",(.25+kq*1.25).toFixed(3));
+      setVar("--pulse-x","50%");setVar("--pulse-y","46%");
+    }else{
+      setVar("--pulse-op",launchOp.toFixed(3));
+      setVar("--pulse-s",(.15+lq*1.15).toFixed(3));
+      setVar("--pulse-x",(mobile?62:64)+"%");
+      setVar("--pulse-y",(mobile?47:76)+"%");
+    }
+    /* camadas de escala: rótulo que surge e some a cada mundo */
+    var idx=0,i;
+    for(i=0;i<STAGES.length;i++)if(e>=STAGES[i].a)idx=i;
+    var st=STAGES[idx],
+        stIn=ss(seg(e,st.a,st.a+.045)),
+        stOut=ss(seg(e,st.b-.045,st.b));
+    setVar("--stage-op",(stIn*(1-stOut)).toFixed(3));
+    setVar("--stage-y",((1-stIn)*14-stOut*10).toFixed(1)+"px");
+    if(idx!==stageIdx){
+      stageIdx=idx;
+      if(stageNum)stageNum.textContent=st.n;
+      if(stageName)stageName.textContent=st.name;
+      for(i=0;i<stageTicks.length;i++)
+        stageTicks[i].classList.toggle("on",i<=idx);
+    }
+    /* frase do plano final */
+    var phraseOp=ss(seg(e,.915,.985));
+    setVar("--phrase-op",phraseOp.toFixed(3));
+    setVar("--phrase-y",((1-phraseOp)*26).toFixed(1)+"px");
+    /* contador-odômetro logarítmico: multiplica em ritmo
+       constante, como um zoom de verdade, e crava nos ×400 */
+    var mag=Math.pow(400,ec);
+    setVar("--mag-op",ss(seg(p,0,.07)).toFixed(3));
+    setVar("--mag-s",(.92+.08*ec+speedNorm*.045).toFixed(3));
+    setVar("--mag-track",ec.toFixed(3));
+    setVar("--odo-dec-op",(1-ss(seg(e,.76,.86))).toFixed(3));
+    for(i=0;i<odos.length;i++){
+      /* o tambor fica cravado no algarismo e só rola no último
+         trecho antes da virada — odômetro legível, não borrão */
+      var raw=mag/odos[i].place,
+          digit=Math.floor(raw)%10,
+          roll=ss(seg(raw%1,.82,1)),
+          dv=digit+roll;
+      odos[i].strip.style.transform=
+        "translateY("+(-dv*.9).toFixed(3)+"em)";
+    }
+    var lead=(mag<100?"1":"0")+(mag<10?"1":"0");
+    if(lead!==leadState){
+      leadState=lead;
+      if(odos[0])odos[0].el.classList.toggle("lead",mag<100);
+      if(odos[1])odos[1].el.classList.toggle("lead",mag<10);
+    }
+    panel.classList.toggle("hero-ui-gone",e>.08);
+    var magTxt="×"+(mag<1.05?"1":
+          mag<10?mag.toFixed(1).replace(".",","):
+          String(Math.round(mag))),
+        label=(p<=0&&target===0)?"Olho nu":st.name,
+        hint=target===1?(t>=.999?"toque p/ voltar":
+            p<.10?"preparando…":"mergulhando…"):
+          (t>.001?"voltando…":"toque na foto p/ ×400"),
+        state=magTxt+"|"+label+"|"+hint;
+    if(state!==chipState){
+      chipState=state;
+      if(chipMag)chipMag.textContent=magTxt;
+      if(chipLabel)chipLabel.textContent=label;
+      if(chipHint)chipHint.textContent=hint;
+      if(magLabel)magLabel.textContent=
+        idx===0?"Olho nu · tatame":label;
+    }
+    drawWarp(e,speedNorm,deepAmt,now);
+  }
+  function finish(){
+    panel.classList.remove("hero-dive-on","hero-deep","hero-ui-gone");
+    document.body.classList.remove("hero-dive-active");
+    if(wctx&&WW&&WH)wctx.clearRect(0,0,WW,WH);
+    /* devolve a imagem ao filme: ele repinta o enquadramento
+       exato da rolagem/parallax no próximo frame */
+    if(shots[0])shots[0].key="";
+    forceRender=true;wake();
+  }
+  function frame(now){
+    raf=null;
+    var dt=Math.min((now-lastT)/1000,.05);lastT=now;
+    if(target>t)t=clamp(t+dt/4.6,0,1);       /* viagem em atos */
+    else if(target<t)t=clamp(t-dt/durOut,0,1);/* volta pelo mesmo caminho */
+    var e=journey(t),vel=dt>0?Math.abs(e-prevE)/dt:0;
+    prevE=e;
+    if(e>.9)drift+=dt*.012; /* poeira viva flutuando no pouso */
+    render(t,e,vel,now);
+    var deep=target===1&&t>=.999;
+    panel.classList.toggle("hero-deep",deep);
+    if(deep&&!holdTimer){
+      holdTimer=setTimeout(function(){holdTimer=null;setTarget(0);},5600);
+    }
+    if(t===0&&target===0){render(0,0,0,now);finish();return;}
+    /* a ×400 o loop segue respirando com o organismo até a
+       volta — é uma pausa curta, não um estado permanente */
+    raf=requestAnimationFrame(frame);
+  }
+  function ensure(){
+    if(raf===null){lastT=performance.now();raf=requestAnimationFrame(frame);}
+  }
+  function setTarget(v){
+    if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+    target=v;durOut=3.1;
+    if(v===1){
+      measure();
+      panel.classList.add("hero-dive-on");
+      document.body.classList.add("hero-dive-active");
+    }
+    if(chip){
+      chip.setAttribute("aria-pressed",v===1?"true":"false");
+      chip.setAttribute("aria-label",v===1?
+        "Voltar ao olho nu, sem ampliação":
+        "Mergulhar na foto da academia, do olho nu até 400 vezes");
+    }
+    ensure();
+  }
+  window.__heroDiveToggle=function(){setTarget(target===1?0:1);};
+  window.addEventListener("keydown",function(e){
+    if(e.key==="Escape"&&target===1)setTarget(0);
+  });
+  /* rolar para longe desfaz a viagem sem travar nada: a volta
+     acelera e a página segue o gesto do usuário */
+  window.addEventListener("scroll",function(){
+    if(target!==1&&t<=0)return;
+    var away=mqMobile.matches?
+      panel.getBoundingClientRect().bottom<140:
+      window.scrollY>window.innerHeight*.62;
+    if(away&&target===1){setTarget(0);durOut=1.4;}
+  },{passive:true});
+  window.addEventListener("resize",function(){
+    if(t>0||target===1){measure();WW=0;render(t,journey(t),0,performance.now());}
+  },{passive:true});
+  measure();render(0,0,0,0);
 })();
 
 /* ================= carrossel das amostras =================
