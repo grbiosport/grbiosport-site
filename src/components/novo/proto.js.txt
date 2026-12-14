@@ -396,9 +396,17 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
     ctx.setTransform(dpr,0,0,dpr,0,0);
     seed();
   }
+  var diveCleared=false;
   function frame(now){
     raf=requestAnimationFrame(frame);
     if(document.hidden){last=now;return;}
+    /* durante o mergulho quem se move é a foto: a poeira ambiente
+       sai da frente e devolve o frame inteiro para a viagem */
+    if(document.body.classList.contains("hero-dive-active")){
+      if(!diveCleared){canvas.style.opacity="0";diveCleared=true;}
+      last=now;return;
+    }
+    if(diveCleared){canvas.style.opacity="";diveCleared=false;}
     var dt=Math.min((now-last)/1000,.05);last=now;t+=dt;
     ctx.clearRect(0,0,W,H);
     for(var i=0;i<motes.length;i++){
@@ -903,7 +911,8 @@ document.querySelectorAll(".faq details").forEach(function(det){
   };
   /* ?v=5: força o navegador a buscar a macro nova na lona e
      nunca reutilizar a imagem antiga guardada em cache */
-  macro.src="__GRIMG_556d9b9825__";
+  macro.src=mqMobile.matches?"__GRIMG_86b63ab234__":
+    "__GRIMG_556d9b9825__";
   if(macro.decode)macro.decode().catch(function(){});
   /* a lona vinílica clara a olho nu: o fundo da lente a ×1,
      que amplia, escurece e some conforme a colônia se revela */
@@ -916,7 +925,8 @@ document.querySelectorAll(".faq details").forEach(function(det){
     if(g){g.drawImage(tatame,0,0,192,192);tatameSoft=c;}
     ensureLoop();
   };
-  tatame.src="__GRIMG_f0e36504a7__";
+  tatame.src=mqMobile.matches?"__GRIMG_82aa771d32__":
+    "__GRIMG_f0e36504a7__";
   if(tatame.decode)tatame.decode().catch(function(){});
 
   /* poeira fotográfica: sprite radial macio, reutilizado em bokeh */
@@ -964,6 +974,14 @@ document.querySelectorAll(".faq details").forEach(function(det){
   function frame(now){
     raf=null;
     var dt=Math.min((now-lastT)/1000,.05);lastT=now;
+    /* viagem na foto em andamento: a lente já recolheu (opacity
+       via CSS) — parar de desenhar o canvas dela libera o frame
+       para o zoom; o loop só vigia o fim do mergulho */
+    if(panel.classList.contains("hero-dive-on")){
+      /* bitmap congelado: quem some com a lente é o fade de
+         opacity do CSS, sem redesenho nenhum */
+      raf=requestAnimationFrame(frame);return;
+    }
     var touchActive=now<boostUntil;
     /* mouse parado sobre a cena não congela a lente: depois de 3s
        sem mover, ela retoma sozinha o passeio pelo tatame — era
@@ -1491,25 +1509,34 @@ document.querySelectorAll(".faq details").forEach(function(det){
      profundidade — na volta elas fluem para dentro sozinhas */
   var parts=[],seed=20261214;
   function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
-  for(var pi=0;pi<(mqMobile.matches?64:110);pi++){
+  for(var pi=0;pi<110;pi++){
     parts.push({a:rnd()*Math.PI*2,ph:rnd(),sf:.75+rnd()*.7,
       s:.6+rnd()*1.1,k:pi%5});
   }
   var t=0,target=0,raf=null,lastT=0,prevE=0,holdTimer=null,
       durOut=3.1,chipState="",stageIdx=-1,leadState="",
-      W=0,H=0,WW=0,WH=0,drift=0;
+      W=0,H=0,WW=0,WH=0,drift=0,velSmooth=0,uiGone=null,deepState=null,
+      lastRenderT=0,varCache={};
   function seg(e,a,b){return clamp((e-a)/(b-a),0,1);}
   function ss(x){x=clamp(x,0,1);return x*x*x*(x*(x*6-15)+10);}
   function gauss(e,c,w){var d=(e-c)/w;return Math.exp(-d*d);}
   function measure(){W=scene.clientWidth||W;H=scene.clientHeight||H;}
-  function setVar(name,value){panel.style.setProperty(name,value);}
+  /* escrever variável CSS invalida o estilo da subárvore: só
+     escreve quando o valor arredondado realmente mudou — nas
+     fases assentadas da viagem (pouso, rótulos saturados) a
+     maioria das ~30 variáveis fica quieta */
+  function setVar(name,value){
+    if(varCache[name]===value)return;
+    varCache[name]=value;
+    panel.style.setProperty(name,value);
+  }
   function drawWarp(e,speedNorm,deepAmt,now){
     if(!wctx||!warp)return;
     var cw=warp.clientWidth,ch=warp.clientHeight;
     if(!cw||!ch)return;
     if(cw!==WW||ch!==WH){
       WW=cw;WH=ch;
-      var dpr=Math.min(window.devicePixelRatio||1,mqMobile.matches?1.25:1.5);
+      var dpr=Math.min(window.devicePixelRatio||1,mqMobile.matches?1:1.5);
       warp.width=Math.round(WW*dpr);warp.height=Math.round(WH*dpr);
       wctx.setTransform(dpr,0,0,dpr,0,0);
     }
@@ -1521,7 +1548,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
         cx=lerp((mobile?.62:.64)*WW,(mobile?.50:.54)*WW,travel),
         cy=lerp((mobile?.47:.76)*WH,(mobile?.42:.44)*WH,travel),
         maxR=Math.sqrt(WW*WW+WH*WH)*.62,
-        count=mobile?52:96;
+        count=mobile?26:96;
     wctx.lineCap="round";
     for(var i=0;i<count;i++){
       var pt=parts[i],
@@ -1542,8 +1569,9 @@ document.querySelectorAll(".faq details").forEach(function(det){
       wctx.moveTo(x-ca*len,y-sa*len*.82);
       wctx.lineTo(x,y);
       wctx.stroke();
-      /* algumas viram bokeh grande passando perto da câmera */
-      if(i%6===0&&ph>.45){
+      /* algumas viram bokeh grande passando perto da câmera
+         (só desktop: arco grande com alpha é repaint caro) */
+      if(!mobile&&i%6===0&&ph>.45){
         wctx.fillStyle="rgba(217,249,157,"+(alpha*.30)+")";
         wctx.beginPath();
         wctx.arc(x,y,(2+ph*15)*pt.s*(.4+.6*inten),0,7);
@@ -1575,11 +1603,13 @@ document.querySelectorAll(".faq details").forEach(function(det){
        mergulho é puxado para o centro, como quem mira */
     dx=lerp(dx,W*.52,anticip*.10);
     dy=lerp(dy,H*.50,anticip*.08);
-    var baseS=s0*Math.exp(Math.log(7.6)*seg(e,0,.52))*(1-.045*anticip),
-        /* tremor de câmera proporcional à velocidade */
-        shake=speedNorm*speedNorm*(mobile?2.2:4.2),
-        camX=Math.sin(now*.047)*shake+Math.sin(now*.031+1.7)*shake*.6,
-        camY=Math.cos(now*.053)*shake*.8+Math.sin(now*.037)*shake*.4,
+    var baseS=s0*Math.exp(Math.log(mobile?6.1:7.6)*seg(e,0,.52))*
+          (1-.045*anticip),
+        /* tremor de câmera proporcional à velocidade, em
+           frequência baixa: vibração fina lia como glitch */
+        shake=speedNorm*speedNorm*(mobile?1.1:4.2),
+        camX=Math.sin(now*.021)*shake+Math.sin(now*.013+1.7)*shake*.6,
+        camY=Math.cos(now*.017)*shake*.8+Math.sin(now*.011)*shake*.4,
         /* organismo vivo no pouso: respira e flutua devagar */
         breath=deepAmt*Math.sin(now*.00145),
         floatX=deepAmt*Math.sin(now*.00062)*(mobile?5:9),
@@ -1596,13 +1626,13 @@ document.querySelectorAll(".faq details").forEach(function(det){
     setVar("--base-s",baseS.toFixed(3));
     setVar("--base-tx",(dx-ox-baseS*(fx-ox)).toFixed(1)+"px");
     setVar("--base-ty",(dy-oy-baseS*(fy-oy)).toFixed(1)+"px");
-    setVar("--base-op",(1-ss(seg(e,.36,.54))).toFixed(3));
-    setVar("--lona-op",(ss(seg(e,.30,.46))*
+    setVar("--base-op",(1-ss(seg(e,mobile?.30:.36,mobile?.48:.54))).toFixed(3));
+    setVar("--lona-op",(ss(seg(e,mobile?.24:.30,mobile?.40:.46))*
       (1-ss(seg(e,.66,.84)))).toFixed(3));
     setVar("--lona-s",Math.exp(lerp(Math.log(1.05),Math.log(3.1),
       seg(e,.28,.80))).toFixed(3));
     setVar("--macro-op",macroOp.toFixed(3));
-    setVar("--macro-soft-op",(macroOp*focusSoft).toFixed(3));
+    if(!mobile)setVar("--macro-soft-op",(macroOp*focusSoft).toFixed(3));
     setVar("--macro-s",macroS.toFixed(3));
     setVar("--macro-tx",(((mobile?.02:.04)*W*macroOp)+floatX).toFixed(1)+"px");
     setVar("--macro-ty",floatY.toFixed(1)+"px");
@@ -1613,17 +1643,19 @@ document.querySelectorAll(".faq details").forEach(function(det){
     setVar("--speed-s",(1+ec*1.7).toFixed(3));
     setVar("--speed-r",(ec*16).toFixed(2)+"deg");
     setVar("--vig-op",clamp(.34*ec+.45*speedNorm,0,.8).toFixed(3));
-    setVar("--chroma-op",(speedNorm*speedNorm*.85).toFixed(3));
-    setVar("--chroma-x",(Math.sin(now*.04)*speedNorm*6).toFixed(1)+"px");
+    if(!mobile){
+      setVar("--chroma-op",(speedNorm*speedNorm*.85).toFixed(3));
+      setVar("--chroma-x",(Math.sin(now*.04)*speedNorm*6).toFixed(1)+"px");
+    }
     setVar("--flash-op",clamp((gauss(e,.52,.045)*.30+
       gauss(e,.79,.04)*.24)*clamp(vel*3.2,0,1),0,.34).toFixed(3));
     setVar("--bar-s",clamp((ss(seg(e,.02,.18))*.62+
       speedNorm*.38)*(1-.25*deepAmt),0,1).toFixed(3));
-    setVar("--glow-op",clamp(deepAmt*(.55+.30*Math.sin(now*.00145)),
-      0,.9).toFixed(3));
+    if(!mobile)setVar("--glow-op",
+      clamp(deepAmt*(.55+.30*Math.sin(now*.00145)),0,.9).toFixed(3));
     setVar("--backdrop-op",(ss(seg(p,.04,.26))*
       (1-macroOp*.9)).toFixed(3));
-    setVar("--backdrop-s",(1.12+ec*.55).toFixed(3));
+    setVar("--backdrop-s",(1.12+ec*(mobile?.3:.55)).toFixed(3));
     setVar("--lens-op",(1-seg(p,.02,.16)).toFixed(3));
     setVar("--target-op",(1-seg(e,0,.10)).toFixed(3));
     setVar("--target-s",(1+anticip*.55+
@@ -1676,8 +1708,11 @@ document.querySelectorAll(".faq details").forEach(function(det){
           digit=Math.floor(raw)%10,
           roll=ss(seg(raw%1,.82,1)),
           dv=digit+roll;
-      odos[i].strip.style.transform=
-        "translateY("+(-dv*.9).toFixed(3)+"em)";
+      var odoY=(-dv*.9).toFixed(3);
+      if(odos[i].lastY!==odoY){
+        odos[i].lastY=odoY;
+        odos[i].strip.style.transform="translate3d(0,"+odoY+"em,0)";
+      }
     }
     var lead=(mag<100?"1":"0")+(mag<10?"1":"0");
     if(lead!==leadState){
@@ -1685,7 +1720,9 @@ document.querySelectorAll(".faq details").forEach(function(det){
       if(odos[0])odos[0].el.classList.toggle("lead",mag<100);
       if(odos[1])odos[1].el.classList.toggle("lead",mag<10);
     }
-    panel.classList.toggle("hero-ui-gone",e>.08);
+    var gone=e>.08;
+    if(gone!==uiGone){uiGone=gone;
+      panel.classList.toggle("hero-ui-gone",gone);}
     var magTxt="×"+(mag<1.05?"1":
           mag<10?mag.toFixed(1).replace(".",","):
           String(Math.round(mag))),
@@ -1720,10 +1757,23 @@ document.querySelectorAll(".faq details").forEach(function(det){
     else if(target<t)t=clamp(t-dt/durOut,0,1);/* volta pelo mesmo caminho */
     var e=journey(t),vel=dt>0?Math.abs(e-prevE)/dt:0;
     prevE=e;
+    /* velocidade com inércia: o dt real oscila frame a frame e,
+       crua, fazia rastros/vinheta/tremor piscarem — era parte
+       da sensação de glitch. Suavizada, o pico vira um sopro. */
+    velSmooth+=(vel-velSmooth)*(1-Math.exp(-dt*9));
+    vel=velSmooth;
+    /* pousado a ×400 o organismo só respira: renderizar a
+       ~30fps é invisível e devolve metade do frame ao aparelho
+       durante a contemplação */
+    if(target===1&&t>=.999&&now-lastRenderT<32){
+      raf=requestAnimationFrame(frame);return;
+    }
+    lastRenderT=now;
     if(e>.9)drift+=dt*.012; /* poeira viva flutuando no pouso */
     render(t,e,vel,now);
     var deep=target===1&&t>=.999;
-    panel.classList.toggle("hero-deep",deep);
+    if(deep!==deepState){deepState=deep;
+      panel.classList.toggle("hero-deep",deep);}
     if(deep&&!holdTimer){
       holdTimer=setTimeout(function(){holdTimer=null;setTarget(0);},5600);
     }
@@ -1751,7 +1801,30 @@ document.querySelectorAll(".faq details").forEach(function(det){
     }
     ensure();
   }
-  window.__heroDiveToggle=function(){setTarget(target===1?0:1);};
+  /* aquecimento: decodifica lona/macro e dimensiona o canvas de
+     partículas em tempo ocioso (e de novo no pointerdown, antes
+     do toque virar clique) — nenhum decode nem alocação de
+     canvas estreia no meio do mergulho */
+  var warmed=false;
+  function warm(){
+    if(warmed)return;warmed=true;
+    panel.querySelectorAll(".hero-layer,.hero-base").forEach(function(img){
+      if(img.decode)img.decode().catch(function(){});
+    });
+    if(warp&&wctx){
+      var cw=warp.clientWidth,ch=warp.clientHeight;
+      if(cw&&ch&&cw!==WW){
+        WW=cw;WH=ch;
+        var dpr=Math.min(window.devicePixelRatio||1,mqMobile.matches?1:1.5);
+        warp.width=Math.round(WW*dpr);warp.height=Math.round(WH*dpr);
+        wctx.setTransform(dpr,0,0,dpr,0,0);
+      }
+    }
+  }
+  if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:1800});
+  else setTimeout(warm,900);
+  panel.addEventListener("pointerdown",warm,{passive:true});
+  window.__heroDiveToggle=function(){warm();setTarget(target===1?0:1);};
   window.addEventListener("keydown",function(e){
     if(e.key==="Escape"&&target===1)setTarget(0);
   });
@@ -1769,7 +1842,6 @@ document.querySelectorAll(".faq details").forEach(function(det){
   },{passive:true});
   measure();render(0,0,0,0);
 })();
-
 /* ================= carrossel das amostras =================
    UM card completo por vez dentro do palco (overflow hidden, mesma
    largura do container): vizinho invisivel, nunca cortado. Troca
