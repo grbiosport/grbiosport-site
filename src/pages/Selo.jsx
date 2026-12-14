@@ -113,7 +113,7 @@ function ActiveSeal({ academia }) {
       >
         {status.detail}
       </div>
-      <div className="mt-8 rounded-2xl border border-[#3A3A3C]/60 bg-[#0B1F3A]/40 backdrop-blur p-5 divide-y divide-[#3A3A3C]/40">
+      <div className="gr-glass-card mt-8 rounded-3xl p-5 divide-y divide-white/10">
         {rows.map((r) => (
           <DetailRow key={r.label} {...r} />
         ))}
@@ -195,8 +195,7 @@ export default function Selo() {
 
   return (
     <div
-      className="min-h-screen w-full"
-      style={{ background: "linear-gradient(180deg, #05080C 0%, #0B1F3A 60%, #05080C 100%)" }}
+      className="gr-glass min-h-screen w-full"
     >
       <header className="px-5 pt-6 max-w-2xl mx-auto flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2 text-white/60 hover:text-white text-sm transition-colors">

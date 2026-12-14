@@ -1,0 +1,1081 @@
+
+(function(){
+"use strict";
+var reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if(!reduced)document.documentElement.classList.add("gr-motion");
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function lerp(a,b,t){return a+(b-a)*t;}
+function smooth(t){t=clamp(t,0,1);return t*t*(3-2*t);}
+
+/* ================= o filme =================
+   Painéis reais em fluxo normal, empilhados. O JS só adiciona a
+   cinematografia e marca o capítulo atual no trilho — nunca esconde
+   conteúdo: se qualquer efeito falhar, os capítulos seguem lá. */
+var film=document.querySelector(".film"),
+    panels=[].slice.call(document.querySelectorAll(".scene-panel")),
+    rail=document.getElementById("rail"),topbar=document.querySelector(".topbar"),
+    toTop=document.getElementById("toTop"),
+    railLinks=[].slice.call(document.querySelectorAll(".rail a"));
+var mx=0,my=0,mxNow=0,myNow=0,lastActive=-1,filmProgress=0;
+var cineTop=document.getElementById("cineTop"),cineBottom=document.getElementById("cineBottom"),
+    intertitle=document.getElementById("intertitle"),interRn=document.getElementById("interRn"),
+    interNm=document.getElementById("interNm"),cineProgress=document.getElementById("cineProgress");
+var intensity=0,intensityTarget=0,candidate=-1,candidateE=0,scrollingDown=true,lastScrollY=window.scrollY;
+var finePointer=window.matchMedia("(min-width:761px) and (hover:hover)");
+var mqMobile=window.matchMedia("(max-width:760px)");
+function easeOutCubic(t){t=clamp(t,0,1);return 1-Math.pow(1-t,3);}
+function easeOutBack(t,s2){t=clamp(t,0,1);var u=t-1;return 1+(s2+1)*u*u*u+s2*u*u;}
+/* dados de cada cena, medidos uma vez: imagem, cartão, filhos do cartão
+   (para o stagger), numeral e nome para o intertítulo */
+var NAMES=["Prólogo","Inspeção","Aspiração seca","Pré-limpeza","Extração","Desinfecção",
+           "Remoção do excesso","Secagem ventilada","O selo"];
+var NUMERALS=["·","I","II","III","IV","V","VI","VII","VIII"];
+/* canto da academia para onde a câmera viaja em cada capítulo: o zoom
+   nasce e morre nesse ponto (transform-origin), como um dolly que
+   atravessa o ambiente de um canto ao outro entre capítulos */
+var FOCUS=[[50,58],[32,45],[79,50],[77,50],[30,50],[70,55],[26,45],[76,50],[50,42]];
+var shots=panels.map(function(pn,i){
+  var card=pn.querySelector(".doc,.prologue"),kids=[];
+  if(card){
+    var host=card.classList.contains("doc")?card.querySelector(".sheet"):card;
+    kids=[].slice.call(host.children);
+  }
+  var img=pn.querySelector(".scene img");
+  if(img&&FOCUS[i])img.style.transformOrigin=FOCUS[i][0]+"% "+FOCUS[i][1]+"%";
+  return{img:img,card:card,kids:kids,mega:pn.querySelector(".mega"),
+         cue:pn.querySelector(".scroll-cue"),dir:(i%2?1:-1),
+         key:"",vis:null,pe:null,wc:"",decoded:false};
+});
+/* decodificar cada cena antes de ela entrar evita o engasgo e o
+   "pop" de imagem aparecendo no meio da transição. No celular as
+   duas primeiras decodificam já; as demais, uma a uma em tempo
+   ocioso depois do carregamento — nunca as nove disputando rede e
+   CPU com a abertura, e nenhuma estreando durante a troca. */
+function decodeShot(i){
+  var sh=shots[i];
+  if(!sh||sh.decoded||!sh.img)return;
+  sh.decoded=true;
+  if(sh.img.decode)sh.img.decode().catch(function(){});
+}
+if(mqMobile.matches){
+  decodeShot(0);decodeShot(1);
+  var decodeRest=function(){
+    var i=2;
+    (function next(){
+      if(i>=shots.length)return;
+      decodeShot(i++);
+      setTimeout(next,160);
+    })();
+  };
+  var idleRest=function(){
+    if(window.requestIdleCallback)requestIdleCallback(decodeRest,{timeout:1500});
+    else setTimeout(decodeRest,700);
+  };
+  if(document.readyState==="complete")idleRest();
+  else window.addEventListener("load",idleRest);
+}
+else{shots.forEach(function(_,i){decodeShot(i);});}
+if(!reduced){
+  film.addEventListener("pointermove",function(e){
+    if(e.pointerType&&e.pointerType!=="mouse"&&e.pointerType!=="pen")return;
+    mx=(e.clientX/window.innerWidth-.5)*2;
+    my=(e.clientY/window.innerHeight-.5)*2;
+    wake();
+  },{passive:true});
+}
+/* ================= cinematografia da transição =================
+   Geometria em cache: a posição de cada capítulo sai de scrollY e da
+   altura do painel (100svh, estável quando a barra do navegador some
+   e volta — era um dos saltos no celular). Nada de getBoundingClientRect
+   por frame, nada de loop eterno: o rAF dorme quando a página para e
+   só os dois painéis envolvidos na troca recebem escrita de estilo,
+   e apenas quando o valor muda de verdade.
+   · desktop: o filme completo — véu, flare, desfoque de foco, cartão
+     elástico com stagger, letterbox, intertítulo e partículas;
+   · celular: capítulos estáticos empilhados em fluxo normal — o JS
+     não escreve transform/opacity em cena nem cartão durante a
+     rolagem; só marca o capítulo atual no trilho. Era o acúmulo de
+     painéis sticky de tela cheia com zoom por frame que gerava o
+     glitch do capítulo III em diante no aparelho real.
+   Nenhuma leitura de layout por frame: geometria e altura do
+   documento ficam em cache (ler scrollHeight depois de escrever
+   estilo forçava reflow a cada frame da rolagem no celular). */
+var filmTop=0,panelH=1,filmH=1,panelTops=[],docH=1,inFilmNow=true,forceRender=true,lastSy=-1,running=false;
+var stRail=null,stTopbar=null,stToTop=null,stCanvas=null,stProgressOp=null,lastProgress=-1,lastShow=-1,lastInterIdx=-1,lastTopP=-1;
+function measure(){
+  panelH=panels[0].offsetHeight||window.innerHeight;
+  filmH=film.offsetHeight||panelH*panels.length;
+  /* posição natural de cada capítulo dentro do filme: no desktop são
+     painéis de tela cheia em sequência; no celular, seções estáticas
+     de alturas próprias — o trilho e a navegação leem daqui */
+  panelTops=panels.map(function(pn){return pn.offsetTop;});
+  filmTop=film.getBoundingClientRect().top+window.scrollY;
+  docH=Math.max(1,document.documentElement.scrollHeight-window.innerHeight);
+  forceRender=true;
+}
+function resetShots(){
+  shots.forEach(function(sh,i){
+    sh.key="";sh.vis=null;sh.pe=null;sh.wc="";
+    if(sh.img){sh.img.style.transform="";sh.img.style.filter="";sh.img.style.willChange="auto";}
+    if(sh.card){sh.card.style.opacity="";sh.card.style.visibility="";sh.card.style.pointerEvents="";sh.card.style.transform="";}
+    if(sh.mega){sh.mega.style.transform="";sh.mega.style.opacity="";}
+    sh.kids.forEach(function(kid){kid.style.opacity="";kid.style.transform="";});
+    panels[i].style.setProperty("--veil","0");
+    panels[i].style.setProperty("--leak","0");
+  });
+  lastShow=-1;lastProgress=-1;forceRender=true;
+}
+function setCardState(sh,op){
+  var vis=op<=.01?"hidden":"visible",pe=op<.5?"none":"";
+  if(sh.vis!==vis){sh.vis=vis;sh.card.style.visibility=vis;}
+  if(sh.pe!==pe){sh.pe=pe;sh.card.style.pointerEvents=pe;}
+}
+function renderFilm(){
+  var sy=window.scrollY,mobile=mqMobile.matches;
+  if(sy!==lastScrollY){scrollingDown=sy>lastScrollY;lastScrollY=sy;}
+  var pos=(sy-filmTop)/panelH;              /* capítulos rolados, fracionário */
+  var active;
+  if(mobile){
+    /* capítulos estáticos: o ativo é o último cuja foto já passou da
+       metade da tela — leitura de geometria em cache, nenhuma escrita
+       de estilo nas cenas ou nos cartões durante a rolagem */
+    active=0;
+    var probe=sy-filmTop+window.innerHeight*.45;
+    for(var pi=0;pi<panelTops.length;pi++){if(panelTops[pi]<=probe)active=pi;}
+  }else{
+    active=clamp(Math.floor(pos+.5),0,panels.length-1);
+  }
+  intensityTarget=0;candidate=-1;
+  if(!reduced&&!mobile){
+    panels.forEach(function(pn,i){
+      var e=clamp(pos-i+1,0,1);             /* entrada deste painel */
+      var o=clamp(pos-i,0,1);               /* saída, coberto pelo próximo */
+      if(e>.03&&e<.97){
+        var peak=Math.sin(Math.PI*e);
+        if(peak>intensityTarget){intensityTarget=peak;candidate=i;candidateE=e;}
+      }
+      var sh=shots[i];
+      var key=Math.round(e*400)+":"+Math.round(o*400)+
+              ":"+Math.round(mxNow*160)+":"+Math.round(myNow*160);
+      if(key===sh.key)return;               /* nada mudou: nenhuma escrita */
+      sh.key=key;
+      var ee=easeOutBack(e,.85);
+      /* desktop: filme completo */
+      var wc=((e>0&&e<1)||(o>0&&o<1))?"transform":"auto";
+      if(sh.wc!==wc){sh.wc=wc;sh.img.style.willChange=wc;}
+      /* desktop: a mesma viagem de câmera, cinematográfica — dolly/zoom
+         fechado no canto do capítulo abrindo ao assentar, empurrão de
+         zoom na saída rumo ao canto seguinte, com desfoque de foco,
+         véu de luz e flare costurando o deslocamento */
+      var scale=lerp(1.42,1.09,ee)+o*.3;
+      var panX=sh.dir*(lerp(-3.4,1.2,ee)+o*3.4);
+      var panY=lerp(5,-1,ee)-o*3;
+      sh.img.style.transform="translate("+panX.toFixed(2)+"%,"+panY.toFixed(2)+"%) translate("+
+        (mxNow*-8).toFixed(1)+"px,"+(myNow*-5).toFixed(1)+"px) scale("+scale.toFixed(3)+")";
+      if(finePointer.matches){
+        var blur=(1-e)*4.5+o*4;
+        sh.img.style.filter="blur("+blur.toFixed(1)+"px) brightness("+
+          (lerp(1.13,1,e)-o*.09).toFixed(3)+") saturate("+lerp(.82,1.03,e).toFixed(3)+")";
+      }
+      if(sh.mega){
+        sh.mega.style.transform="translate("+(sh.dir*lerp(7,0,ee)-o*sh.dir*4).toFixed(2)+
+          "%,"+lerp(26,0,ee).toFixed(1)+"px)";
+        sh.mega.style.opacity=(.25+.45*ee-o*.35).toFixed(3);
+      }
+      pn.style.setProperty("--veil",clamp((1-e)*.55+o*.35,0,1).toFixed(3));
+      var leak=Math.max(Math.sin(Math.PI*e)*.55,Math.sin(Math.PI*o)*.4);
+      pn.style.setProperty("--leak",leak.toFixed(3));
+      pn.style.setProperty("--leak-x",lerp(-16,16,e).toFixed(1)+"%");
+      if(sh.cue)sh.cue.style.opacity=String(clamp(1-o*3.2,0,1));
+      if(sh.card){
+        var enter=clamp((e-.4)/.52,0,1);
+        var out=clamp(o/.34,0,1);
+        var ce=easeOutBack(enter,1.15),op=smooth(enter)*(1-out);
+        sh.card.style.opacity=op.toFixed(3);
+        setCardState(sh,op);
+        sh.card.style.transform="translateY("+(lerp(66,0,ce)-out*38).toFixed(1)+"px) scale("+
+          (lerp(.962,1,smooth(enter))-out*.022).toFixed(3)+") rotate("+
+          (sh.dir*lerp(.7,0,ee)).toFixed(2)+"deg)";
+        sh.kids.forEach(function(kid,k){
+          var kp=clamp((enter-k*.1)/.55,0,1);
+          kid.style.opacity=(smooth(kp)*(1-out)).toFixed(3);
+          kid.style.transform="translateY("+lerp(18,0,easeOutCubic(kp)).toFixed(1)+"px)";
+        });
+      }
+    });
+  }
+  filmProgress=mobile
+    ?clamp((sy-filmTop)/Math.max(1,filmH-window.innerHeight),0,1)
+    :clamp(pos/(panels.length-1),0,1);
+  var filmBottomVp=filmTop+filmH-sy;
+  inFilmNow=filmBottomVp>panelH*.35&&(filmTop-sy)<panelH*.65;
+  if(stRail!==inFilmNow){stRail=inFilmNow;rail.classList.toggle("away",!inFilmNow);}
+  var docP=clamp(sy/docH,0,1);
+  /* no celular a barrinha do menu atualiza em passos largos: escrever
+     variável CSS a cada frame invalida o estilo do cabeçalho inteiro */
+  if(Math.abs(docP-lastTopP)>(mobile?.02:.002)){lastTopP=docP;topbar.style.setProperty("--p",docP.toFixed(4));}
+  var scrolled=sy>40;
+  if(stTopbar!==scrolled){stTopbar=scrolled;topbar.classList.toggle("scrolled",scrolled);}
+  if(toTop){
+    /* mesmo limiar do trilho e do progresso: a entrega filme→epílogo
+       acontece uma vez só, sem elementos pipocando em momentos
+       diferentes sobre a seção do selo */
+    var showTop=filmBottomVp<panelH*.35;
+    if(stToTop!==showTop){stToTop=showTop;toTop.classList.toggle("show",showTop);}
+  }
+  /* particulas 2D tem loop proprio e vivem na pagina toda */
+  if(active!==lastActive){
+    lastActive=active;
+    railLinks.forEach(function(a,i){a.classList.toggle("on",i===active);});
+    decodeShot(active+1);decodeShot(active+2);
+  }
+  /* letterbox e intertítulo: só desktop (no celular estão display:none) */
+  if(!mobile&&!reduced){
+    intensity+=(intensityTarget-intensity)*.14;
+    if(intensity<.004)intensity=0;
+    var show=inFilmNow?intensity:0;
+    if(Math.abs(show-lastShow)>.002||candidate>=0){
+      lastShow=show;
+      cineTop.style.transform="scaleY("+show.toFixed(3)+")";
+      cineBottom.style.transform="scaleY("+show.toFixed(3)+")";
+      if(candidate>=0){
+        var idx=scrollingDown?candidate:Math.max(0,candidate-1);
+        if(idx!==lastInterIdx){lastInterIdx=idx;interRn.textContent=NUMERALS[idx];interNm.textContent=NAMES[idx];}
+      }
+      intertitle.style.opacity=(show*.94).toFixed(3);
+      intertitle.style.transform="scale("+lerp(.93,1.04,candidateE).toFixed(3)+
+        ") translateY("+lerp(14,-10,candidateE).toFixed(1)+"px)";
+    }
+  }else{intensity=0;}
+  var progOp=(inFilmNow&&!reduced&&!mobile)?"1":"0";
+  if(stProgressOp!==progOp){stProgressOp=progOp;cineProgress.style.opacity=progOp;}
+  if(!mobile&&Math.abs(filmProgress-lastProgress)>.0005){
+    lastProgress=filmProgress;
+    cineProgress.style.transform="scaleX("+filmProgress.toFixed(4)+")";
+  }
+  if(window.__motes)window.__motes(filmProgress*8,mxNow,myNow,mobile?0:intensity);
+}
+/* o loop só trabalha enquanto algo se move: rolagem, easing do
+   letterbox, parallax do mouse ou partículas no desktop. Parou,
+   dorme — zero custo com a página aberta no celular. */
+function loop(){
+  mxNow+=(mx-mxNow)*.05; myNow+=(my-myNow)*.05;
+  var sy=window.scrollY,moved=sy!==lastSy;
+  lastSy=sy;
+  var busy=moved||forceRender||
+    Math.abs(intensityTarget-intensity)>.004||
+    Math.abs(mx-mxNow)>.002||Math.abs(my-myNow)>.002;
+  if(!busy){running=false;return;}
+  forceRender=false;
+  renderFilm();
+  requestAnimationFrame(loop);
+}
+function wake(){
+  if(running)return;
+  running=true;
+  requestAnimationFrame(loop);
+}
+window.addEventListener("scroll",wake,{passive:true});
+var wasMobile=mqMobile.matches,resizeT=0;
+window.addEventListener("resize",function(){
+  clearTimeout(resizeT);
+  resizeT=setTimeout(function(){
+    if(mqMobile.matches!==wasMobile){wasMobile=mqMobile.matches;resetShots();}
+    measure();wake();
+  },120);
+});
+window.addEventListener("load",function(){measure();wake();});
+/* a troca da fonte muda a altura dos cartões no celular (seções em
+   fluxo normal): remedida a geometria quando as fontes assentam */
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){measure();wake();});
+measure();
+renderFilm();
+wake();
+
+/* navegação entre capítulos: painéis empilhados já estão "grudados" no topo,
+   então a âncora pura não volta — rolamos para a posição natural do painel */
+document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
+  a.addEventListener("click",function(e){
+    var id=a.getAttribute("href").slice(1);
+    var target=id==="capitulos"?panels[0]:document.getElementById(id);
+    if(!target||!target.classList.contains("scene-panel"))return;
+    e.preventDefault();
+    /* posição natural do capítulo, medida em cache: no desktop os
+       painéis grudados escondem a própria posição; no celular as
+       seções estáticas têm alturas próprias. O respiro de 72px no
+       celular deixa a foto abaixo da pílula do cabeçalho. */
+    measure();
+    var y=filmTop+(panelTops[panels.indexOf(target)]||0)-(mqMobile.matches?72:0);
+    if(y<0)y=0;
+    var far=Math.abs(y-window.scrollY)>window.innerHeight*1.6;
+    window.scrollTo({top:y,behavior:(reduced||far)?"instant":"smooth"});
+    if(history.replaceState)history.replaceState(null,"","#"+id);
+  });
+});
+
+/* ================= partículas 2D (poeira na luz) =================
+   Canvas 2D leve, sem biblioteca: poeira âmbar nos primeiros
+   capítulos virando verde-limão conforme o tatame fica limpo,
+   flutuando devagar pela página toda (desktop e celular, contagem
+   menor no celular). Pausa com a aba oculta e respeita
+   prefers-reduced-motion. window.__motes continua existindo como
+   canal leve do filme (progresso/surge/mouse) — quem desenha é o
+   loop próprio daqui, então o loop do filme pode dormir. */
+(function initMotes(){
+  var canvas=document.getElementById("motes");
+  if(!canvas)return;
+  var chapterClean=0,surgeTarget=0,mouseX=0;
+  window.__motes=function(chapterPos,pmx,pmy,surge){
+    chapterClean=clamp((chapterPos||0)/8,0,1);
+    mouseX=pmx||0;
+    surgeTarget=clamp(surge||0,0,1);
+  };
+  if(reduced){canvas.style.display="none";return;}
+  var ctx=canvas.getContext("2d");
+  if(!ctx){canvas.style.display="none";return;}
+  var W=0,H=0,DPR=1,parts=[],running=false,raf=0,lastT=0,t=0;
+  var clean=0,surge=0,resizeT=0;
+  function seed(){
+    var count=clamp(Math.round(W*H/26000),36,110);
+    if(mqMobile.matches)count=Math.min(count,48);
+    parts=[];
+    for(var i=0;i<count;i++){
+      parts.push({x:Math.random()*W,y:Math.random()*H,
+        r:.6+Math.random()*1.8,vy:5+Math.random()*13,
+        phase:Math.random()*6.283,mix:Math.random(),
+        alpha:.16+Math.random()*.34});
+    }
+  }
+  function resize(){
+    var w=window.innerWidth,h=window.innerHeight;
+    /* barra do navegador abrindo/fechando nao realoca o buffer */
+    if(w===W&&Math.abs(h-H)<140&&parts.length)return;
+    W=w;H=h;
+    DPR=Math.min(window.devicePixelRatio||1,mqMobile.matches?1.25:1.75);
+    canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+    seed();
+  }
+  function draw(dt){
+    t+=dt;
+    var docClean=clamp(window.scrollY/Math.max(1,window.innerHeight*7),0,1);
+    var desired=Math.max(chapterClean,docClean);
+    clean+=(desired-clean)*Math.min(1,dt*1.6);
+    surge+=(surgeTarget-surge)*Math.min(1,dt*5);
+    surgeTarget*=Math.pow(.35,dt);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    ctx.clearRect(0,0,W,H);
+    var rush=1+surge*1.8;
+    for(var i=0;i<parts.length;i++){
+      var q=parts[i];
+      q.y-=q.vy*dt*rush;
+      q.x+=Math.sin(t*.5+q.phase)*dt*6+mouseX*dt*4*q.r;
+      if(q.y<-6){q.y=H+6;q.x=Math.random()*W;}
+      if(q.x<-6)q.x=W+6;else if(q.x>W+6)q.x=-6;
+      var m=clamp(clean+q.mix*.35-.12,0,1);
+      var r=Math.round(lerp(176,101,m)),
+          g=Math.round(lerp(127,163,m)),
+          b=Math.round(lerp(53,13,m));
+      var a=q.alpha*(.8+surge*.45);
+      ctx.fillStyle="rgba("+r+","+g+","+b+","+(a*.22).toFixed(3)+")";
+      ctx.beginPath();ctx.arc(q.x,q.y,q.r*2.7,0,6.283);ctx.fill();
+      ctx.fillStyle="rgba("+r+","+g+","+b+","+a.toFixed(3)+")";
+      ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,6.283);ctx.fill();
+    }
+  }
+  function loop(ts){
+    if(document.hidden||!canvas.isConnected){running=false;return;}
+    var dt=clamp((ts-lastT)/1000,0,.05);lastT=ts;
+    draw(dt);
+    raf=requestAnimationFrame(loop);
+  }
+  function start(){
+    if(running||document.hidden)return;
+    running=true;lastT=performance.now();
+    raf=requestAnimationFrame(loop);
+  }
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden){cancelAnimationFrame(raf);running=false;}
+    else{start();}
+  });
+  window.addEventListener("resize",function(){
+    clearTimeout(resizeT);resizeT=setTimeout(resize,150);
+  });
+  resize();
+  canvas.style.opacity=mqMobile.matches?".8":"1";
+  start();
+})();
+
+/* ================= selo: pressione e segure ================= */
+(function hold(){
+  var btn=document.getElementById("holdBtn"),ring=document.getElementById("holdRing"),
+      label=document.getElementById("holdLabel"),stamp=document.getElementById("stamp");
+  if(!btn)return;
+  var start=0,raf=0,done=false,HOLD=900,CIRC=283;
+  function tick(now){
+    var p=clamp((now-start)/HOLD,0,1);
+    ring.style.strokeDashoffset=String(CIRC*(1-p));
+    if(p>=1){finish();return;}
+    raf=requestAnimationFrame(tick);
+  }
+  function begin(e){
+    if(done)return;
+    if(e&&e.preventDefault)e.preventDefault();
+    start=performance.now();
+    cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);
+  }
+  function cancel(){
+    if(done)return;
+    cancelAnimationFrame(raf);
+    ring.style.strokeDashoffset=String(CIRC);
+  }
+  function finish(){
+    done=true;
+    ring.style.strokeDashoffset="0";
+    label.textContent="Verificado";
+    btn.setAttribute("aria-pressed","true");
+    stamp.classList.add("on");
+  }
+  btn.addEventListener("pointerdown",begin);
+  btn.addEventListener("pointerup",cancel);
+  btn.addEventListener("pointerleave",cancel);
+  btn.addEventListener("pointercancel",cancel);
+  btn.addEventListener("keydown",function(e){
+    if((e.key===" "||e.key==="Enter")&&!e.repeat)begin(e);
+  });
+  btn.addEventListener("keyup",function(e){
+    if(e.key===" "||e.key==="Enter")cancel();
+  });
+  btn.addEventListener("contextmenu",function(e){e.preventDefault();});
+})();
+
+/* documento do selo inclina com o ponteiro — só mouse/caneta com hover.
+   No celular, o dedo rolando sobre a placa disparava o tilt (repintura
+   da placa inteira a cada movimento, transform preso sem pointerleave),
+   um dos engasgos na entrada da seção do selo. */
+(function tilt(){
+  var el=document.getElementById("sealDoc");
+  if(!el||reduced||!finePointer.matches)return;
+  el.addEventListener("pointermove",function(e){
+    if(e.pointerType&&e.pointerType!=="mouse"&&e.pointerType!=="pen")return;
+    var r=el.getBoundingClientRect();
+    var nx=(e.clientX-r.left)/r.width,ny=(e.clientY-r.top)/r.height;
+    el.style.transform="perspective(1100px) rotateY("+((nx-.5)*10)+"deg) rotateX("+((.5-ny)*8)+"deg)";
+  });
+  function untilt(){el.style.transform="";}
+  el.addEventListener("pointerleave",untilt);
+  el.addEventListener("pointercancel",untilt);
+})();
+
+/* QR visual do selo */
+(function drawQR(){
+  var cv=document.getElementById("qr");if(!cv)return;
+  var x=cv.getContext("2d"),M=25,Q=2,N=M+2*Q,cell=cv.width/N,seed=987654;
+  function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
+  x.fillStyle="#ffffff";x.fillRect(0,0,cv.width,cv.height);
+  x.fillStyle="#14231a";
+  for(var r=0;r<M;r++)for(var c=0;c<M;c++){
+    var finder=(r<8&&c<8)||(r<8&&c>M-9)||(r>M-9&&c<8);
+    if(!finder&&rnd()>.52)x.fillRect((c+Q)*cell,(r+Q)*cell,cell,cell);
+  }
+  function eye(ex,ey){
+    x.fillStyle="#14231a";x.fillRect(ex*cell,ey*cell,cell*7,cell*7);
+    x.fillStyle="#ffffff";x.fillRect((ex+1)*cell,(ey+1)*cell,cell*5,cell*5);
+    x.fillStyle="#14231a";x.fillRect((ex+2)*cell,(ey+2)*cell,cell*3,cell*3);
+  }
+  eye(Q,Q);eye(Q+M-7,Q);eye(Q,Q+M-7);
+})();
+
+/* ================= superfícies + diagnóstico ================= */
+var SURFACES={lona:"Tatame de lona / vinil",eva:"Tatame de EVA",
+              vinil:"Vinil de dança / Pilates",madeira:"Madeira de dança"};
+var fSurface=document.getElementById("fSurface");
+function setSurface(key){
+  if(!SURFACES[key])return;
+  document.querySelectorAll("[data-surface]").forEach(function(el){
+    el.setAttribute("aria-pressed",String(el.getAttribute("data-surface")===key));
+  });
+  fSurface.value=key;
+}
+document.querySelectorAll("[data-surface]").forEach(function(el){
+  el.addEventListener("click",function(){setSurface(el.getAttribute("data-surface"));});
+});
+fSurface.addEventListener("change",function(){setSurface(fSurface.value);});
+setSurface("lona"); /* padrao automatico: lona/vinil */
+
+var fArea=document.getElementById("fArea"),fUse=document.getElementById("fUse"),
+    oArea=document.getElementById("oArea"),oUse=document.getElementById("oUse"),
+    planOut=document.getElementById("planOut");
+function syncOutputs(){oArea.textContent=fArea.value+" m²";oUse.textContent=fUse.value+" treinos";}
+fArea.addEventListener("input",syncOutputs);
+fUse.addEventListener("input",syncOutputs);
+syncOutputs();
+
+var PROTOCOLS={
+  eva:["<b>Inspeção e foto do antes</b>, com atenção às emendas entre placas.",
+       "<b>Aspiração seca completa</b>, incluindo frestas e bordas.",
+       "<b>Detergente neutro de baixa umidade</b>, sem encharcar o EVA.",
+       "<b>Quaternário de 5ª geração</b> com tempo de contato úmido respeitado.",
+       "<b>Remoção do excesso, secagem ventilada</b>, foto do depois e selo QR atualizado."],
+  lona:["<b>Inspeção e foto do antes</b>, checando costuras e pontos de tensão da lona.",
+       "<b>Aspiração seca</b> em toda a área de treino e circulação.",
+       "<b>Pré-limpeza de baixa umidade</b> para proteger costura, cola e espuma.",
+       "<b>Quaternário de 5ª geração</b> com tempo de contato úmido respeitado.",
+       "<b>Secagem ventilada</b>, foto do depois e selo QR atualizado."],
+  vinil:["<b>Inspeção e foto do antes</b> do piso do estúdio.",
+       "<b>Aspiração seca</b> completa, incluindo cantos e área de equipamentos.",
+       "<b>Detergente neutro de baixa umidade</b>, sem resíduo escorregadio.",
+       "<b>Quaternário de 5ª geração</b> com tempo de contato úmido respeitado.",
+       "<b>Secagem ventilada</b>, foto do depois e selo QR atualizado."],
+  madeira:["<b>Inspeção e foto do antes</b> do assoalho, avaliando verniz e juntas.",
+       "<b>Aspiração seca</b> com bocal macio para não riscar a madeira.",
+       "<b>Carga mínima de umidade</b> com detergente neutro — madeira não tolera encharcamento.",
+       "<b>Quaternário de 5ª geração</b> em aplicação controlada, respeitando o tempo de contato.",
+       "<b>Secagem ventilada imediata</b>, foto do depois e selo QR atualizado."]
+};
+function frequency(use){
+  if(use>=28)return "2 atendimentos por semana";
+  if(use>=16)return "1 atendimento por semana";
+  if(use>=8)return "1 atendimento por semana, com reforço quinzenal nas áreas críticas";
+  return "1 atendimento a cada 15 dias";
+}
+var lastSummary="";
+document.getElementById("diagForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var key=fSurface.value,area=Number(fArea.value),use=Number(fUse.value),freq=frequency(use);
+  var steps=PROTOCOLS[key].map(function(s){return "<li>"+s+"</li>";}).join("");
+  planOut.innerHTML=
+    "<h3>Plano — "+SURFACES[key]+"</h3>"+
+    "<span class='freq'>Frequência sugerida: "+freq+"</span>"+
+    "<ol>"+steps+"</ol>"+
+    "<p style='color:var(--muted);margin:1.1rem 0 0;line-height:1.65'>Área de <b style='color:var(--ink)'>"+area+" m²</b> com <b style='color:var(--ink)'>"+use+" treinos/semana</b>. "+
+    "A frequência final é confirmada no diagnóstico presencial, junto com o orçamento e a instalação do selo QR.</p>"+
+    "<div class='plan-actions'>"+
+    "<a class='btn btn-lime' id='btnWhats' href='#' target='_blank' rel='noopener'>Enviar plano no WhatsApp</a>"+
+    "<button type='button' class='btn btn-line' id='btnCopy'>Copiar resumo</button>"+
+    "<span class='copied' id='copiedMsg'>Resumo copiado ✓</span></div>";
+  var plain=PROTOCOLS[key].map(function(s,i){
+    return (i+1)+". "+s.replace(/<[^>]+>/g,"");
+  }).join("\n");
+  lastSummary="Diagnóstico GR BioSport\nSuperfície: "+SURFACES[key]+
+    "\nÁrea: "+area+" m² · "+use+" treinos/semana"+
+    "\nFrequência sugerida: "+freq+"\nProtocolo:\n"+plain+
+    "\nQuero agendar o diagnóstico presencial.";
+  document.getElementById("btnWhats").href=
+    "https://wa.me/5521997943603?text="+encodeURIComponent(lastSummary);
+  document.getElementById("btnCopy").addEventListener("click",function(){
+    var done=function(){
+      var m=document.getElementById("copiedMsg");
+      m.classList.add("on");
+      setTimeout(function(){m.classList.remove("on");},2600);
+    };
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(lastSummary).then(done).catch(function(){fallbackCopy();done();});
+    }else{fallbackCopy();done();}
+  });
+  planOut.scrollIntoView({behavior:reduced?"auto":"smooth",block:"nearest"});
+});
+function fallbackCopy(){
+  var ta=document.createElement("textarea");
+  ta.value=lastSummary;ta.style.position="fixed";ta.style.opacity="0";
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand("copy");}catch(e){}
+  document.body.removeChild(ta);
+}
+
+/* voltar ao topo */
+if(toTop)toTop.addEventListener("click",function(){
+  window.scrollTo({top:0,behavior:reduced?"auto":"smooth"});
+});
+
+/* FAQ: abertura suave, uma pergunta por vez */
+document.querySelectorAll(".faq details").forEach(function(det){
+  var summary=det.querySelector("summary");
+  summary.addEventListener("click",function(e){
+    if(reduced||!det.animate)return;
+    e.preventDefault();
+    if(det.open){
+      var h=det.offsetHeight;
+      det.animate([{height:h+"px"},{height:summary.offsetHeight+"px"}],
+        {duration:320,easing:"cubic-bezier(.22,1,.36,1)"}).onfinish=function(){det.open=false;};
+    }else{
+      document.querySelectorAll(".faq details[open]").forEach(function(o){if(o!==det)o.open=false;});
+      det.open=true;
+      var full=det.offsetHeight;
+      det.animate([{height:summary.offsetHeight+"px"},{height:full+"px"}],
+        {duration:420,easing:"cubic-bezier(.22,1,.36,1)"});
+    }
+  });
+});
+
+
+/* =====================================================================
+   LINGUAGEM ASSINADA GR — abertura, retículo, partículas do selo
+   ===================================================================== */
+
+/* títulos sem efeito de letras misturadas: entram limpos e legíveis
+   desde o início, só com o fade/subida do cartão e das seções */
+
+/* ---------- abertura assinada: contador rápido, cortina, hero ---------- */
+(function opening(){
+  var loader=document.getElementById("loader"),
+      num=document.getElementById("loaderNum"),
+      bar=document.getElementById("loaderBar"),
+      status=document.getElementById("loaderStatus");
+  function ready(){
+    document.body.classList.remove("loading");
+    document.body.classList.add("ready");
+  }
+  var deepLink=location.hash&&location.hash!=="#top";
+  if(!loader||reduced||deepLink||window.scrollY>40){
+    if(loader)loader.style.display="none";
+    ready();
+    return;
+  }
+  document.body.classList.add("loading");
+  var STAGES=["Inspecionando","Aspirando a seco","Extraindo","Desinfectando","Selando"];
+  var start=performance.now(),DUR=560,lastStage=-1;
+  function tick(now){
+    var p=clamp((now-start)/DUR,0,1),e=1-Math.pow(1-p,3),v=Math.round(e*100);
+    num.textContent=("00"+v).slice(-3);
+    bar.style.transform="scaleX("+e.toFixed(3)+")";
+    var stage=Math.min(STAGES.length-1,Math.floor(p*STAGES.length));
+    if(stage!==lastStage){lastStage=stage;status.textContent=STAGES[stage];}
+    if(p<1){requestAnimationFrame(tick);return;}
+    loader.classList.add("done");
+    ready();
+    setTimeout(function(){loader.style.display="none";},720);
+  }
+  requestAnimationFrame(tick);
+})();
+
+/* ---------- retículo de inspeção seguindo o ponteiro (desktop) ---------- */
+(function reticle(){
+  var el=document.getElementById("reticle"),label=document.getElementById("retLabel");
+  if(!el||reduced||!finePointer.matches)return;
+  var lastLabel="",on=false;
+  function hide(){if(on){on=false;el.classList.remove("on");}}
+  document.addEventListener("pointermove",function(e){
+    if(e.pointerType&&e.pointerType!=="mouse"&&e.pointerType!=="pen"){hide();return;}
+    var t=e.target;
+    var surf=t.closest?t.closest(".surf"):null;
+    var panel=t.closest?t.closest(".scene-panel"):null;
+    if(!surf&&!panel){hide();return;}
+    if(panel&&!surf&&t.closest(".doc,.prologue,.topbar,.rail")){hide();return;}
+    var host=surf||panel,r=host.getBoundingClientRect();
+    var x=clamp(Math.round((e.clientX-r.left)/Math.max(1,r.width)*100),0,100),
+        y=clamp(Math.round((e.clientY-r.top)/Math.max(1,r.height)*100),0,100);
+    var name=surf?surf.querySelector("h3").textContent
+                :NAMES[panels.indexOf(panel)]||"Inspeção";
+    var text=name+" · X"+("0"+x).slice(-2)+" Y"+("0"+y).slice(-2);
+    if(text!==lastLabel){lastLabel=text;label.textContent=text;}
+    el.style.transform="translate3d("+e.clientX+"px,"+e.clientY+"px,0)";
+    if(!on){on=true;el.classList.add("on");}
+  },{passive:true});
+  document.addEventListener("pointerleave",hide);
+  window.addEventListener("scroll",hide,{passive:true});
+})();
+
+/* ---------- menu-cartão marca a seção atual ---------- */
+(function navSpy(){
+  var links={};
+  document.querySelectorAll('.topnav a[href^="#"]').forEach(function(a){
+    links[a.getAttribute("href").slice(1)]=a;
+  });
+  if(!("IntersectionObserver" in window))return;
+  var io=new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if(!en.isIntersecting)return;
+      Object.keys(links).forEach(function(k){links[k].classList.remove("on");});
+      var link=links[en.target.id];
+      if(link)link.classList.add("on");
+    });
+  },{rootMargin:"-38% 0px -52% 0px"});
+  ["capitulos","risco","superficies","selo","contato"].forEach(function(id){
+    var el=document.getElementById(id);if(el)io.observe(el);
+  });
+})();
+
+/* ---------- final: partículas verdes se acumulam e formam o selo QR ----------
+   O mesmo desenho determinístico do QR da placa: as partículas nascem
+   espalhadas, viajam e assentam módulo a módulo, com a logo no centro.
+   Roda uma vez ao entrar na tela (toque remonta); depois, silêncio —
+   nenhum loop eterno pesando no celular. */
+(function sealParticles(){
+  var stage=document.getElementById("sealStage"),
+      cv=document.getElementById("sealParticles");
+  if(!stage||!cv)return;
+  var ctx=cv.getContext("2d"),SIZE=cv.width,M=25,Q=2,N=M+2*Q,cell=SIZE/N;
+  function pattern(){
+    var grid=[],seed=987654,r,c;
+    function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
+    for(r=0;r<M;r++){grid.push([]);for(c=0;c<M;c++){
+      var finder=(r<8&&c<8)||(r<8&&c>M-9)||(r>M-9&&c<8);
+      grid[r].push(!finder&&rnd()>.52);
+    }}
+    function eye(ex,ey){
+      for(var y=0;y<7;y++)for(var x=0;x<7;x++)
+        grid[ey+y][ex+x]=(x===0||x===6||y===0||y===6||(x>=2&&x<=4&&y>=2&&y<=4));
+    }
+    eye(0,0);eye(M-7,0);eye(0,M-7);
+    return grid;
+  }
+  var grid=pattern(),PALETTE=["#12211a","#12211a","#1d5c10","#2f7a1e","#65a30d","#16a34a"];
+  var per=mqMobile.matches?2:4,cols=per===4?2:2,rows=per===4?2:1,parts=[];
+  function build(){
+    parts=[];
+    for(var r=0;r<M;r++)for(var c=0;c<M;c++){
+      if(!grid[r][c])continue;
+      for(var k=0;k<per;k++){
+        var tx=(c+Q)*cell+(k%cols+.5)*(cell/cols),
+            ty=(r+Q)*cell+(Math.floor(k/cols)+.5)*(cell/rows);
+        var ang=Math.random()*Math.PI*2,dist=SIZE*(.42+Math.random()*.5);
+        parts.push({
+          x0:SIZE/2+Math.cos(ang)*dist,y0:SIZE/2+Math.sin(ang)*dist,
+          x1:tx,y1:ty,
+          delay:((c+r)/(2*M))*.38+Math.random()*.16,
+          color:PALETTE[Math.floor(Math.random()*PALETTE.length)],
+          spin:(Math.random()-.5)*2.4
+        });
+      }
+    }
+  }
+  function drawFinal(){
+    ctx.clearRect(0,0,SIZE,SIZE);
+    parts.forEach(function(pt){
+      var w=cell/cols,h=cell/rows;
+      ctx.fillStyle=pt.color;
+      ctx.fillRect(pt.x1-w/2,pt.y1-h/2,w+.6,h+.6);
+    });
+  }
+  var raf=0,running=false;
+  function play(){
+    build();
+    stage.classList.remove("formed");
+    stage.classList.add("forming");
+    if(reduced){drawFinal();stage.classList.remove("forming");stage.classList.add("formed");return;}
+    cancelAnimationFrame(raf);running=true;
+    var start=performance.now(),DUR=1650;
+    function frame(now){
+      var t=(now-start)/DUR;
+      ctx.clearRect(0,0,SIZE,SIZE);
+      var done=true;
+      for(var i=0;i<parts.length;i++){
+        var pt=parts[i],p=clamp((t-pt.delay)/.62,0,1);
+        if(p<1)done=false;
+        var e=1-Math.pow(1-p,3);
+        var x=lerp(pt.x0,pt.x1,e),y=lerp(pt.y0,pt.y1,e)
+              +Math.sin(p*Math.PI)*pt.spin*14*(1-p);
+        var w=lerp(5,cell/cols,e),h=lerp(5,cell/rows,e);
+        ctx.globalAlpha=.25+.75*e;
+        ctx.fillStyle=pt.color;
+        ctx.fillRect(x-w/2,y-h/2,w+.6,h+.6);
+      }
+      ctx.globalAlpha=1;
+      if(!done&&t<1.4){raf=requestAnimationFrame(frame);return;}
+      running=false;drawFinal();
+      stage.classList.remove("forming");
+      stage.classList.add("formed");
+    }
+    raf=requestAnimationFrame(frame);
+  }
+  build();
+  if("IntersectionObserver" in window){
+    var io=new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){play();io.unobserve(stage);}
+      });
+    },{threshold:.35});
+    io.observe(stage);
+  }else{play();}
+  stage.addEventListener("click",function(){if(!running)play();});
+  stage.addEventListener("keydown",function(e){
+    if((e.key===" "||e.key==="Enter")&&!running){e.preventDefault();play();}
+  });
+})();
+
+/* ================= lente macro (cena inicial) =================
+   Push-in de ~5s com rack-focus via CSS (.macro.in); aqui so a
+   posicao: desktop segue o mouse sobre o piso com suavizacao,
+   celular deriva sozinha e o toque direciona (sem preventDefault:
+   a rolagem nativa continua dona do gesto). Pausa fora da tela e
+   com a aba oculta; reduced-motion deixa a lente parada e nitida. */
+(function macro(){
+  var lens=document.getElementById("macroLens");
+  if(!lens)return;
+  var panel=document.getElementById("top"),
+      chip=document.getElementById("macroChip");
+  var mobile=mqMobile.matches;
+  var cur=mobile?{x:.76,y:.32}:{x:.76,y:.60},
+      tgt={x:cur.x,y:cur.y};
+  var visible=false,running=false,raf=0,startIn=0,touchUntil=0;
+  function bounds(){
+    return mqMobile.matches?{x0:.58,x1:.86,y0:.24,y1:.44}
+                           :{x0:.16,x1:.88,y0:.40,y1:.82};
+  }
+  function apply(){
+    lens.style.left=(cur.x*100)+"%";
+    lens.style.top=(cur.y*100)+"%";
+    var fx=clamp(cur.x*100,4,96);
+    var fy=mqMobile.matches?clamp(38+cur.y*90,40,92)
+                           :clamp(cur.y*108,42,94);
+    lens.style.setProperty("--fx",fx+"%");
+    lens.style.setProperty("--fy",fy+"%");
+  }
+  function loop(ts){
+    if(!visible||document.hidden||!lens.isConnected){running=false;return;}
+    if(mqMobile.matches&&ts>touchUntil){
+      tgt.x=.72+Math.sin(ts*.00022)*.13;
+      tgt.y=.34+Math.cos(ts*.00017)*.07;
+    }
+    var k=mqMobile.matches?.04:.055;
+    cur.x+=(tgt.x-cur.x)*k;
+    cur.y+=(tgt.y-cur.y)*k;
+    apply();
+    if(chip&&startIn){
+      var p=clamp((ts-startIn)/5000,0,1);
+      var v=lerp(4.8,7.6,easeOutCubic(p));
+      chip.textContent="×"+v.toFixed(1).replace(".",",")+" · textura do tatame";
+      if(p>=1)startIn=0;
+    }
+    raf=requestAnimationFrame(loop);
+  }
+  function start(){
+    if(running||reduced||!visible||document.hidden)return;
+    running=true;raf=requestAnimationFrame(loop);
+  }
+  function pointTo(e){
+    var r=panel.getBoundingClientRect(),bd=bounds();
+    tgt.x=clamp((e.clientX-r.left)/r.width,bd.x0,bd.x1);
+    tgt.y=clamp((e.clientY-r.top)/r.height,bd.y0,bd.y1);
+  }
+  if(panel&&!reduced){
+    panel.addEventListener("pointermove",function(e){
+      if(e.pointerType!=="mouse"&&e.pointerType!=="pen")return;
+      if(e.target.closest&&e.target.closest(".prologue"))return;
+      var r=panel.getBoundingClientRect();
+      /* so segue sobre o piso (parte baixa da cena) */
+      if((e.clientY-r.top)/r.height<.36)return;
+      pointTo(e);start();
+    },{passive:true});
+    panel.addEventListener("pointerdown",function(e){
+      if(e.pointerType==="mouse")return;
+      pointTo(e);touchUntil=performance.now()+6000;start();
+    },{passive:true});
+  }
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden){cancelAnimationFrame(raf);running=false;}
+    else{start();}
+  });
+  apply();
+  if(reduced){lens.classList.add("in");return;}
+  setTimeout(function(){if(!lens.classList.contains("in")){visible=true;lens.classList.add("in");startIn=performance.now();start();}},1400);
+  if("IntersectionObserver" in window&&panel){
+    new IntersectionObserver(function(entries){
+      visible=entries[0].isIntersecting;
+      if(visible){
+        if(!lens.classList.contains("in")){
+          /* espera a cortina da abertura para o push-in ser visto */
+          var delay=document.body.classList.contains("loading")?700:0;
+          setTimeout(function(){
+            lens.classList.add("in");startIn=performance.now();start();
+          },delay);
+        }
+        start();
+      }
+    },{threshold:.12}).observe(panel);
+  }else{
+    visible=true;lens.classList.add("in");startIn=performance.now();start();
+  }
+})();
+
+/* ================= carrossel das amostras =================
+   UM card completo por vez dentro do palco (overflow hidden, mesma
+   largura do container): vizinho invisivel, nunca cortado. Troca
+   por transform em ~950ms com assentamento elastico leve (CSS),
+   clones nas pontas para o ciclo nao rebobinar, swipe/arrasto com
+   limiar e velocidade, setas, indicadores, teclado e auto-avanco
+   que pausa em interacao, hover, foco, aba oculta e reduced-motion.
+   Os fundos fotograficos so carregam perto da tela (.bg-on). */
+(function(){
+  var stage=document.getElementById("riskTrack"),
+      inner=document.getElementById("riskInner");
+  if(!stage||!inner)return;
+  var cards=[].slice.call(inner.querySelectorAll(".risk")),
+      dotsBox=document.getElementById("riskDots"),
+      current=document.getElementById("riskCurrent"),
+      prev=document.getElementById("riskPrev"),
+      next=document.getElementById("riskNext"),
+      wrap=document.getElementById("riskCarousel");
+  if(!cards.length||!dotsBox)return;
+  var len=cards.length;
+  var firstClone=cards[0].cloneNode(true),
+      lastClone=cards[len-1].cloneNode(true);
+  [firstClone,lastClone].forEach(function(c){
+    c.classList.add("is-clone");c.setAttribute("aria-hidden","true");
+  });
+  inner.insertBefore(lastClone,cards[0]);
+  inner.appendChild(firstClone);
+  var active=0,pos=1,visible=false,hovering=false,focused=false,
+      pauseUntil=0,timer=null,dragging=false,jumpTimer=null;
+  cards.forEach(function(card,i){
+    card.setAttribute("role","group");
+    card.setAttribute("aria-roledescription","amostra");
+    card.setAttribute("aria-label",(i+1)+" de "+len);
+    var d=document.createElement("button");
+    d.type="button";d.setAttribute("aria-label","Ir para a amostra "+(i+1));
+    d.innerHTML="<i aria-hidden=\"true\"></i>";
+    d.addEventListener("click",function(){goTo(i,true);});
+    dotsBox.appendChild(d);
+  });
+  var dots=[].slice.call(dotsBox.children);
+  function paint(){
+    cards.forEach(function(c,i){c.classList.toggle("is-active",i===active);});
+    firstClone.classList.toggle("is-active",active===0);
+    lastClone.classList.toggle("is-active",active===len-1);
+    dots.forEach(function(d,i){
+      d.classList.toggle("on",i===active);
+      if(i===active)d.setAttribute("aria-current","true");
+      else d.removeAttribute("aria-current");
+    });
+    if(current)current.textContent=("0"+(active+1)).slice(-2);
+  }
+  function apply(animate){
+    inner.classList.toggle("no-anim",!animate);
+    inner.style.transform="translateX("+(-pos*100)+"%)";
+    if(!animate){void inner.offsetWidth;inner.classList.remove("no-anim");}
+  }
+  function settle(){
+    if(pos===0){pos=len;apply(false);}
+    else if(pos===len+1){pos=1;apply(false);}
+  }
+  inner.addEventListener("transitionend",function(e){
+    if(e.propertyName==="transform")settle();
+  });
+  function goTo(i,user){
+    settle();
+    if(i===-1){active=len-1;pos=0;}
+    else if(i===len){active=0;pos=len+1;}
+    else{active=((i%len)+len)%len;pos=active+1;}
+    if(user)pauseUntil=Date.now()+14000;
+    clearTimeout(jumpTimer);
+    jumpTimer=setTimeout(settle,reduced?60:1050);
+    apply(!reduced);paint();schedule();
+  }
+  function schedule(){
+    clearTimeout(timer);
+    if(reduced||!visible)return;
+    var wait=pauseUntil>Date.now()?pauseUntil-Date.now()+400:6500;
+    timer=setTimeout(function tick(){
+      if(!visible||reduced||!stage.isConnected)return;
+      if(hovering||focused||dragging||document.hidden||
+         Date.now()<pauseUntil){
+        timer=setTimeout(tick,900);return;
+      }
+      goTo(active+1,false);
+    },wait);
+  }
+  if(prev)prev.addEventListener("click",function(){goTo(active-1,true);});
+  if(next)next.addEventListener("click",function(){goTo(active+1,true);});
+  stage.addEventListener("keydown",function(e){
+    if(e.key==="ArrowRight"){e.preventDefault();goTo(active+1,true);}
+    if(e.key==="ArrowLeft"){e.preventDefault();goTo(active-1,true);}
+  });
+  /* swipe/arrasto: o palco segue o dedo/mouse e assenta elastico;
+     touch-action:pan-y no CSS mantem a rolagem vertical nativa */
+  var startX=0,dx=0,startT=0;
+  stage.addEventListener("pointerdown",function(e){
+    if(e.pointerType==="mouse"&&e.button!==0)return;
+    dragging=true;dx=0;startX=e.clientX;startT=performance.now();
+    stage.classList.add("dragging");
+    inner.classList.add("no-anim");
+    pauseUntil=Date.now()+14000;
+    try{stage.setPointerCapture(e.pointerId);}catch(_){}
+  });
+  stage.addEventListener("pointermove",function(e){
+    if(!dragging)return;
+    dx=e.clientX-startX;
+    inner.style.transform=
+      "translateX(calc("+(-pos*100)+"% + "+dx+"px))";
+  });
+  function endDrag(cancelled){
+    if(!dragging)return;
+    dragging=false;
+    stage.classList.remove("dragging");
+    inner.classList.remove("no-anim");
+    var dt=Math.max(1,performance.now()-startT);
+    var vel=dx/dt,threshold=Math.min(70,stage.clientWidth*.16);
+    if(!cancelled&&(dx<-threshold||(dx<-24&&vel<-.45)))goTo(active+1,true);
+    else if(!cancelled&&(dx>threshold||(dx>24&&vel>.45)))goTo(active-1,true);
+    else{apply(!reduced);schedule();}
+  }
+  stage.addEventListener("pointerup",function(){endDrag(false);});
+  stage.addEventListener("pointercancel",function(){endDrag(true);});
+  if(wrap){
+    wrap.addEventListener("pointerenter",function(){hovering=true;});
+    wrap.addEventListener("pointerleave",function(){
+      hovering=false;schedule();
+    });
+    wrap.addEventListener("focusin",function(){focused=true;});
+    wrap.addEventListener("focusout",function(){
+      focused=false;schedule();
+    });
+  }
+  document.addEventListener("visibilitychange",schedule);
+  if("IntersectionObserver" in window&&wrap){
+    new IntersectionObserver(function(entries){
+      if(entries[0].isIntersecting){
+        wrap.classList.add("bg-on");
+      }
+    },{rootMargin:"600px 0px"}).observe(wrap);
+    new IntersectionObserver(function(entries){
+      visible=entries[0].isIntersecting;schedule();
+    },{threshold:.3}).observe(wrap);
+  }else{
+    visible=true;
+    if(wrap)wrap.classList.add("bg-on");
+  }
+  paint();apply(false);schedule();
+})();
+
+/* revelar ao rolar (elastico leve, stagger entre irmaos), com
+   rede de seguranca; capitulos ganham .inview para o push-in
+   fotografico no celular */
+var revealEls=document.querySelectorAll(".reveal");
+revealEls.forEach(function(el){
+  var sib=0,n=el;
+  while(n.previousElementSibling){
+    n=n.previousElementSibling;
+    if(n.classList&&n.classList.contains("reveal"))sib++;
+  }
+  el.style.transitionDelay=Math.min(sib,4)*80+"ms";
+});
+function revealAll(){revealEls.forEach(function(el){
+  el.classList.add("in");
+  setTimeout(function(){el.style.transitionDelay="";},1600);
+});}
+if("IntersectionObserver" in window){
+  var io=new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if(en.isIntersecting){
+        en.target.classList.add("in");io.unobserve(en.target);
+        (function(el){
+          setTimeout(function(){el.style.transitionDelay="";},1600);
+        })(en.target);
+      }
+    });
+  },{threshold:0,rootMargin:"0px 0px 18% 0px"});
+  revealEls.forEach(function(el){io.observe(el);});
+  var ioPanels=new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if(en.isIntersecting){
+        en.target.classList.add("inview");ioPanels.unobserve(en.target);
+      }
+    });
+  },{threshold:.18});
+  panels.forEach(function(pn){ioPanels.observe(pn);});
+  setTimeout(revealAll,3000);
+}else{
+  revealAll();
+  panels.forEach(function(pn){pn.classList.add("inview");});
+}
+})();
