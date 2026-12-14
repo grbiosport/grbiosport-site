@@ -277,10 +277,15 @@ body.gr-biosport {
   -webkit-backdrop-filter:blur(14px) saturate(150%);
 }
 .gr-glass-header{
-  background:linear-gradient(150deg,rgba(255,255,255,.08),rgba(255,255,255,.03));
+  /* Pílula glass flutuante, como o cabeçalho do site: arredondada,
+     afastada do topo e opaca o bastante para o conteúdo não vazar. */
+  background:linear-gradient(150deg,rgba(24,40,26,.88),rgba(10,20,12,.82));
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:999px;
+  box-shadow:0 18px 44px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.20);
   backdrop-filter:blur(14px) saturate(150%);
   -webkit-backdrop-filter:blur(14px) saturate(150%);
-  position:sticky; top:0; z-index:30;
+  position:sticky; top:.75rem; z-index:40;
 }
 .gr-glass input,.gr-glass select,.gr-glass textarea{min-height:2.75rem}
 .gr-glass button,.gr-glass a{min-height:2.5rem}

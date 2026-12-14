@@ -176,22 +176,22 @@ export default function AdminSelo() {
   return (
     <div className="gr-glass min-h-screen text-white">
       {/* Header */}
-      <header className="gr-glass-header border-b border-white/10">
-        <div className="max-w-5xl mx-auto px-5 py-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Logo size={44} />
-            <div>
-              <h1 className="text-lg font-light tracking-tight">Painel do Operador</h1>
-              <p className="text-white/40 text-xs">GR Biosport · Selos e QR Code</p>
+      <header className="gr-glass-header max-w-5xl mx-3 md:mx-auto mt-3">
+        <div className="px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <Logo size={40} />
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-light tracking-tight whitespace-nowrap">Painel do Operador</h1>
+              <p className="hidden sm:block text-white/40 text-xs whitespace-nowrap">GR Biosport · Selos e QR Code</p>
             </div>
           </div>
-          <Button onClick={openNew} className="bg-[#4D7C33] hover:bg-[#6FA84A] text-white">
-            <Plus className="w-4 h-4 mr-2" />Nova Academia
+          <Button onClick={openNew} className="shrink-0 rounded-full px-3 sm:px-4 text-sm whitespace-nowrap bg-[#4D7C33] hover:bg-[#6FA84A] text-white">
+            <Plus className="w-4 h-4 mr-1 sm:mr-2" />Nova Academia
           </Button>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-5 py-8">
+      <main className="max-w-5xl mx-auto px-5 pt-6 pb-8">
         {/* Search */}
         <div className="relative mb-6">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
