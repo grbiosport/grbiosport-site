@@ -1146,8 +1146,8 @@ footer{padding:0 0 calc(1.4rem + max(env(safe-area-inset-bottom,0px),var(--botto
    rack-focus (desfocado -> nítido) e chip de ampliação. No desktop
    segue o mouse sobre o piso; no celular deriva sozinha e o toque
    direciona. pointer-events:none — nunca bloqueia rolagem nem CTA. */
-.macro{position:absolute;z-index:5;left:76%;top:60%;
-  width:clamp(190px,24vw,330px);aspect-ratio:1;border-radius:50%;
+.macro{position:absolute;z-index:8;left:76%;top:60%;
+  width:clamp(210px,22vw,300px);aspect-ratio:1;border-radius:50%;
   transform:translate(-50%,-50%) scale(.92);opacity:0;pointer-events:none;
   transition:opacity .9s var(--ease),transform 1.4s cubic-bezier(.22,1.3,.36,1);
   box-shadow:0 30px 70px rgba(8,20,12,.45),0 0 0 1px rgba(255,255,255,.55)}
@@ -1175,8 +1175,8 @@ footer{padding:0 0 calc(1.4rem + max(env(safe-area-inset-bottom,0px),var(--botto
   background:rgba(8,24,13,.74);border:1px solid rgba(163,230,53,.55);
   padding:.42rem .7rem;border-radius:999px}
 @media(max-width:760px){
-  .macro{width:clamp(132px,38vw,168px);left:74%;top:30%}
-  .macro-chip{font-size:.54rem;padding:.34rem .55rem}
+  .macro{width:clamp(96px,26vw,122px);left:76%;top:32%}
+  .macro-chip{font-size:.48rem;padding:.28rem .45rem;letter-spacing:.08em}
 }
 @media (prefers-reduced-motion:reduce){
   .macro{transition:none;opacity:1;transform:translate(-50%,-50%)}

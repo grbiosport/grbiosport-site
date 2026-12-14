@@ -805,7 +805,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
   var panel=document.getElementById("top"),
       chip=document.getElementById("macroChip");
   var mobile=mqMobile.matches;
-  var cur=mobile?{x:.74,y:.30}:{x:.76,y:.60},
+  var cur=mobile?{x:.76,y:.32}:{x:.76,y:.60},
       tgt={x:cur.x,y:cur.y};
   var visible=false,running=false,raf=0,startIn=0,touchUntil=0;
   function bounds(){
@@ -868,6 +868,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
   });
   apply();
   if(reduced){lens.classList.add("in");return;}
+  setTimeout(function(){if(!lens.classList.contains("in")){visible=true;lens.classList.add("in");startIn=performance.now();start();}},1400);
   if("IntersectionObserver" in window&&panel){
     new IntersectionObserver(function(entries){
       visible=entries[0].isIntersecting;
