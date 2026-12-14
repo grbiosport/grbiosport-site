@@ -92,7 +92,7 @@
     <div class="sheet">
       <div class="cap"><span class="label">Etapa 03 · Pré-limpeza</span><span class="label">GR—03/08</span></div>
       <h2>Pouca água. <em>Produto certo.</em></h2>
-      <p>Detergente neutro ou enzimático de baixa umidade, na carga que cada superfície tolera — EVA, lona, vinil e madeira pedem medidas diferentes.</p>
+      <p>Detergente neutro ou enzimático de baixa umidade, na carga que cada superfície tolera — lona, EVA, vinil e madeira pedem medidas diferentes.</p>
       <div class="foot"><span>Etapa 03 de 08</span><b>Baixa umidade</b></div>
     </div>
   </article>
@@ -792,15 +792,15 @@ footer{padding:0 0 calc(1.4rem + max(env(safe-area-inset-bottom,0px),var(--botto
     <h2 class="title reveal">Cada piso, <em>um protocolo.</em></h2>
     <p class="lead reveal">Selecione a superfície da sua academia: o diagnóstico abaixo já vem pronto com o protocolo correspondente.</p>
     <div class="surf-list">
-      <button type="button" class="surf reveal" data-surface="eva" aria-pressed="true">
+      <button type="button" class="surf reveal" data-surface="lona" aria-pressed="true">
         <span class="roman">I</span>
-        <span><h3>Tatame de EVA</h3><p>Placas encaixadas de jiu-jitsu, judô e MMA. Atenção total às emendas, onde a sujeira se acumula.</p></span>
-        <span class="tag">Protocolo EVA</span>
-      </button>
-      <button type="button" class="surf reveal" data-surface="lona" aria-pressed="false">
-        <span class="roman">II</span>
         <span><h3>Tatame de lona / vinil</h3><p>Lona tensionada sobre espuma, comum em academias de competição. Baixa umidade protege a costura e a cola.</p></span>
         <span class="tag">Protocolo lona</span>
+      </button>
+      <button type="button" class="surf reveal" data-surface="eva" aria-pressed="false">
+        <span class="roman">II</span>
+        <span><h3>Tatame de EVA</h3><p>Placas encaixadas de jiu-jitsu, judô e MMA. Atenção total às emendas, onde a sujeira se acumula.</p></span>
+        <span class="tag">Protocolo EVA</span>
       </button>
       <button type="button" class="surf reveal" data-surface="vinil" aria-pressed="false">
         <span class="roman">III</span>
@@ -827,8 +827,8 @@ footer{padding:0 0 calc(1.4rem + max(env(safe-area-inset-bottom,0px),var(--botto
         <div class="field">
           <label for="fSurface">Superfície principal</label>
           <select id="fSurface">
+            <option value="lona" selected>Tatame de lona / vinil</option>
             <option value="eva">Tatame de EVA</option>
-            <option value="lona">Tatame de lona / vinil</option>
             <option value="vinil">Vinil de dança / Pilates</option>
             <option value="madeira">Madeira de dança</option>
           </select>
@@ -866,7 +866,7 @@ footer{padding:0 0 calc(1.4rem + max(env(safe-area-inset-bottom,0px),var(--botto
       <details class="reveal"><summary>Como o aluno verifica o selo?</summary>
         <p>O selo físico na academia traz um QR Code dinâmico. Ao escanear, abre a página pública da academia com a data da última higienização, o protocolo aplicado e a validade. A cada novo atendimento, a página se atualiza sem trocar o selo.</p></details>
       <details class="reveal"><summary>Quais superfícies vocês atendem?</summary>
-        <p>Tatame de EVA, tatame de lona/vinil, vinil de dança e Pilates e madeira de dança — cada um com protocolo próprio de umidade e produto. Piso de borracha de musculação entra como expansão futura.</p></details>
+        <p>Tatame de lona/vinil, tatame de EVA, vinil de dança e Pilates e madeira de dança — cada um com protocolo próprio de umidade e produto. Piso de borracha de musculação entra como expansão futura.</p></details>
       <details class="reveal"><summary>Com que frequência o tatame precisa desse protocolo?</summary>
         <p>Depende da intensidade de uso: quanto mais turmas e mais contato, menor o intervalo entre atendimentos. O diagnóstico define a frequência do ciclo recorrente — e a validade do selo acompanha esse ritmo, para o aluno ver constância, não uma limpeza isolada.</p></details>
       <details class="reveal"><summary>Vocês atendem à noite ou no fim de semana?</summary>

@@ -474,7 +474,7 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
 })();
 
 /* ================= superfícies + diagnóstico ================= */
-var SURFACES={eva:"Tatame de EVA",lona:"Tatame de lona / vinil",
+var SURFACES={lona:"Tatame de lona / vinil",eva:"Tatame de EVA",
               vinil:"Vinil de dança / Pilates",madeira:"Madeira de dança"};
 var fSurface=document.getElementById("fSurface");
 function setSurface(key){
@@ -488,6 +488,7 @@ document.querySelectorAll("[data-surface]").forEach(function(el){
   el.addEventListener("click",function(){setSurface(el.getAttribute("data-surface"));});
 });
 fSurface.addEventListener("change",function(){setSurface(fSurface.value);});
+setSurface("lona"); /* padrao automatico: lona/vinil */
 
 var fArea=document.getElementById("fArea"),fUse=document.getElementById("fUse"),
     oArea=document.getElementById("oArea"),oUse=document.getElementById("oUse"),
