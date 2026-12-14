@@ -808,10 +808,8 @@ document.querySelectorAll(".faq details").forEach(function(det){
     },{threshold:.35});
     io.observe(stage);
   }else{play();}
-  stage.addEventListener("click",function(){if(!running)play();});
-  stage.addEventListener("keydown",function(e){
-    if((e.key===" "||e.key==="Enter")&&!running){e.preventDefault();play();}
-  });
+  /* toque/clique no selo abre o Instagram (link no HTML);
+     a animação roda sozinha ao entrar na tela, sem remontar no toque */
 })();
 
 /* ---------- microscópio do prólogo: zoom macro fotográfico ----------

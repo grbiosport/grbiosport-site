@@ -556,10 +556,18 @@ body.ready .scanline{animation:scanSweep 1.7s cubic-bezier(.45,0,.2,1) .3s both}
 @media(max-width:340px){.brand-text{display:none}}
 
 /* ---------- final memorável: partículas formando o selo QR ---------- */
-.seal-stage{position:relative;width:min(348px,82vw);aspect-ratio:1;margin:0 auto 1.1rem;
+.seal-stage{position:relative;display:block;width:min(348px,82vw);aspect-ratio:1;margin:0 auto 1.1rem;
   border-radius:38px;cursor:pointer;background:rgba(255,255,255,.78);
-  border:1px solid rgba(255,255,255,.9);
-  box-shadow:0 30px 70px rgba(24,44,34,.22),inset 0 1px 0 #fff}
+  border:1px solid rgba(255,255,255,.9);text-decoration:none;
+  box-shadow:0 30px 70px rgba(24,44,34,.22),inset 0 1px 0 #fff;
+  transition:transform .6s cubic-bezier(.34,1.56,.64,1),box-shadow .6s}
+.seal-stage:hover,.seal-stage:focus-visible{transform:translateY(-4px);
+  box-shadow:0 38px 80px rgba(24,44,34,.28),inset 0 1px 0 #fff}
+.seal-stage-ig{position:absolute;top:.9rem;right:.9rem;z-index:2;
+  font-family:"JetBrains Mono",monospace;font-size:.62rem;font-weight:700;letter-spacing:.08em;
+  color:#2f7a1e;background:rgba(255,255,255,.82);border:1px solid rgba(47,122,30,.25);
+  border-radius:999px;padding:.32rem .65rem;backdrop-filter:blur(8px);
+  box-shadow:0 8px 20px rgba(24,44,34,.14)}
 .seal-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .seal-stage .seal-stage-logo{position:absolute;left:50%;top:50%;width:88px;height:88px;
   margin:0;border-radius:50%;object-fit:cover;transform:translate(-50%,-50%);
