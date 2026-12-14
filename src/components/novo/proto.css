@@ -113,7 +113,8 @@ a{color:inherit}
    radial-gradient(120% 90% at 50% 42%,transparent 58%,rgba(38,58,48,.16) 100%),
    linear-gradient(180deg,rgba(243,246,242,.42),transparent 24%,transparent 58%,rgba(243,246,242,.38))}
 #motes{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:30;
-  pointer-events:none;opacity:0;transition:opacity .8s}
+  pointer-events:none;opacity:0;transition:opacity 1.4s ease}
+#motes.on{opacity:1}
 
 /* documento de vidro de cada capítulo */
 .doc{position:absolute;z-index:6;bottom:clamp(4.8rem,10svh,7rem);width:min(430px,calc(100vw - 6rem));
@@ -744,11 +745,19 @@ body.ready .scanline{animation:scanSweep 1.7s cubic-bezier(.45,0,.2,1) .3s both}
   .risk{min-height:0;padding:1.4rem 1.3rem}
   .risk h3{font-size:1.7rem}
   .risk p{font-size:.93rem}
+  /* controles em grade fixa alinhada ao card: contador à esquerda,
+     indicadores no centro, setas à direita — sem sobreposição */
+  .risk-controls{display:grid;grid-template-columns:auto 1fr auto;
+    align-items:center;gap:.5rem;padding-inline:0}
+  .risk-count{flex:none;gap:.35rem;letter-spacing:.12em}
+  .risk-count b{font-size:.92rem}
   .risk-count em{display:none}
-  .risk-dots button{width:24px}
-  .risk-dots button i{width:12px}
-  .risk-dots button.on i{width:24px}
-  .risk-arrows button{width:44px;height:44px}
+  .risk-dots{justify-self:center;gap:0;min-width:0}
+  .risk-dots button{width:19px;height:28px;min-height:28px;flex:none}
+  .risk-dots button i{width:10px}
+  .risk-dots button.on i{width:19px}
+  .risk-arrows{gap:.45rem}
+  .risk-arrows button{width:42px;height:42px}
 }
 @media (prefers-reduced-motion:reduce){
   .risk-grid,.risk,.risk::before{transition:none}

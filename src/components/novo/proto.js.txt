@@ -313,96 +313,90 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
   });
 });
 
-/* ================= partículas 2D (poeira na luz) =================
-   Canvas 2D leve, sem biblioteca: poeira âmbar nos primeiros
-   capítulos virando verde-limão conforme o tatame fica limpo,
-   flutuando devagar pela página toda (desktop e celular, contagem
-   menor no celular). Pausa com a aba oculta e respeita
-   prefers-reduced-motion. window.__motes continua existindo como
-   canal leve do filme (progresso/surge/mouse) — quem desenha é o
-   loop próprio daqui, então o loop do filme pode dormir. */
+/* ================= partículas ambientes no ar =================
+   Poeira de luz flutuando devagar sobre a página inteira — filme,
+   amostras e epílogo — como o site soltava lá atrás. (A versão
+   anterior era WebGL, só aparecia dentro do filme e sumia justamente
+   nas seções de baixo; além de carregar 865KB de three.js para isso.)
+   Agora é um canvas 2D leve: poucas dezenas de motes verde-limão,
+   âmbar e brancos subindo em deriva lenta, com balanço lateral e
+   cintilação suave. Pausa com a aba escondida, respeita
+   prefers-reduced-motion e nunca captura toque nem rolagem. */
 (function initMotes(){
   var canvas=document.getElementById("motes");
-  if(!canvas)return;
-  var chapterClean=0,surgeTarget=0,mouseX=0;
-  window.__motes=function(chapterPos,pmx,pmy,surge){
-    chapterClean=clamp((chapterPos||0)/8,0,1);
-    mouseX=pmx||0;
-    surgeTarget=clamp(surge||0,0,1);
-  };
-  if(reduced){canvas.style.display="none";return;}
+  if(!canvas||reduced){if(canvas)canvas.style.display="none";return;}
   var ctx=canvas.getContext("2d");
   if(!ctx){canvas.style.display="none";return;}
-  var W=0,H=0,DPR=1,parts=[],running=false,raf=0,lastT=0,t=0;
-  var clean=0,surge=0,resizeT=0;
+  /* sprite radial pré-renderizado por cor: desenhar é só drawImage */
+  function sprite(rgb){
+    var c=document.createElement("canvas");c.width=c.height=64;
+    var x=c.getContext("2d");
+    var g=x.createRadialGradient(32,32,1,32,32,30);
+    g.addColorStop(0,"rgba("+rgb+",1)");
+    g.addColorStop(.35,"rgba("+rgb+",.55)");
+    g.addColorStop(1,"rgba("+rgb+",0)");
+    x.fillStyle=g;x.fillRect(0,0,64,64);
+    return c;
+  }
+  var sprites=[sprite("101,163,13"),sprite("163,230,53"),
+               sprite("217,164,65"),sprite("255,255,255")];
+  var W=0,H=0,motes=[],raf=null,last=0,t=0;
   function seed(){
-    var count=clamp(Math.round(W*H/26000),36,110);
-    if(mqMobile.matches)count=Math.min(count,48);
-    parts=[];
+    var area=W*H,desk=!mqMobile.matches;
+    /* desktop: mais partículas, maiores e mais presentes — sobre a
+       cena clara do monitor elas sumiam; no celular fica como está,
+       que já foi aprovado */
+    var count=desk
+      ?clamp(Math.round(area/16500),72,124)
+      :clamp(Math.round(area/26000),26,44);
+    motes=[];
     for(var i=0;i<count;i++){
-      parts.push({x:Math.random()*W,y:Math.random()*H,
-        r:.6+Math.random()*1.8,vy:5+Math.random()*13,
-        phase:Math.random()*6.283,mix:Math.random(),
-        alpha:.16+Math.random()*.34});
+      motes.push({
+        x:Math.random()*W,
+        y:Math.random()*H,
+        r:desk?1.15+Math.random()*2.5:.9+Math.random()*2.1,
+        rise:7+Math.random()*15,           /* subida lenta, px/s */
+        sway:6+Math.random()*16,           /* amplitude do balanço */
+        swaySpeed:.25+Math.random()*.55,
+        phase:Math.random()*Math.PI*2,
+        twinkle:.5+Math.random()*1.1,
+        alpha:desk?.38+Math.random()*.34:.22+Math.random()*.34,
+        img:sprites[Math.random()<.55?0:(Math.random()<.6?1:(Math.random()<.65?2:3))]
+      });
     }
   }
   function resize(){
-    var w=window.innerWidth,h=window.innerHeight;
-    /* barra do navegador abrindo/fechando nao realoca o buffer */
-    if(w===W&&Math.abs(h-H)<140&&parts.length)return;
-    W=w;H=h;
-    DPR=Math.min(window.devicePixelRatio||1,mqMobile.matches?1.25:1.75);
-    canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+    var dpr=Math.min(window.devicePixelRatio||1,mqMobile.matches?1.25:1.5);
+    W=window.innerWidth;H=window.innerHeight;
+    canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
     seed();
   }
-  function draw(dt){
-    t+=dt;
-    var docClean=clamp(window.scrollY/Math.max(1,window.innerHeight*7),0,1);
-    var desired=Math.max(chapterClean,docClean);
-    clean+=(desired-clean)*Math.min(1,dt*1.6);
-    surge+=(surgeTarget-surge)*Math.min(1,dt*5);
-    surgeTarget*=Math.pow(.35,dt);
-    ctx.setTransform(DPR,0,0,DPR,0,0);
+  function frame(now){
+    raf=requestAnimationFrame(frame);
+    if(document.hidden){last=now;return;}
+    var dt=Math.min((now-last)/1000,.05);last=now;t+=dt;
     ctx.clearRect(0,0,W,H);
-    var rush=1+surge*1.8;
-    for(var i=0;i<parts.length;i++){
-      var q=parts[i];
-      q.y-=q.vy*dt*rush;
-      q.x+=Math.sin(t*.5+q.phase)*dt*6+mouseX*dt*4*q.r;
-      if(q.y<-6){q.y=H+6;q.x=Math.random()*W;}
-      if(q.x<-6)q.x=W+6;else if(q.x>W+6)q.x=-6;
-      var m=clamp(clean+q.mix*.35-.12,0,1);
-      var r=Math.round(lerp(176,101,m)),
-          g=Math.round(lerp(127,163,m)),
-          b=Math.round(lerp(53,13,m));
-      var a=q.alpha*(.8+surge*.45);
-      ctx.fillStyle="rgba("+r+","+g+","+b+","+(a*.22).toFixed(3)+")";
-      ctx.beginPath();ctx.arc(q.x,q.y,q.r*2.7,0,6.283);ctx.fill();
-      ctx.fillStyle="rgba("+r+","+g+","+b+","+a.toFixed(3)+")";
-      ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,6.283);ctx.fill();
+    for(var i=0;i<motes.length;i++){
+      var m=motes[i];
+      m.y-=m.rise*dt;
+      if(m.y<-14){m.y=H+14;m.x=Math.random()*W;}
+      var x=m.x+Math.sin(t*m.swaySpeed+m.phase)*m.sway;
+      var a=m.alpha*(0.72+0.28*Math.sin(t*m.twinkle+m.phase*2));
+      var d=m.r*(mqMobile.matches?6.5:7.6); /* diâmetro do sprite */
+      ctx.globalAlpha=a;
+      ctx.drawImage(m.img,x-d/2,m.y-d/2,d,d);
     }
+    ctx.globalAlpha=1;
   }
-  function loop(ts){
-    if(document.hidden||!canvas.isConnected){running=false;return;}
-    var dt=clamp((ts-lastT)/1000,0,.05);lastT=ts;
-    draw(dt);
-    raf=requestAnimationFrame(loop);
-  }
-  function start(){
-    if(running||document.hidden)return;
-    running=true;lastT=performance.now();
-    raf=requestAnimationFrame(loop);
-  }
-  document.addEventListener("visibilitychange",function(){
-    if(document.hidden){cancelAnimationFrame(raf);running=false;}
-    else{start();}
-  });
+  var resizeT=null;
   window.addEventListener("resize",function(){
-    clearTimeout(resizeT);resizeT=setTimeout(resize,150);
-  });
+    clearTimeout(resizeT);resizeT=setTimeout(resize,160);
+  },{passive:true});
   resize();
-  canvas.style.opacity=mqMobile.matches?".8":"1";
-  start();
+  canvas.classList.add("on");
+  last=performance.now();
+  raf=requestAnimationFrame(frame);
 })();
 
 /* ================= selo: pressione e segure ================= */
@@ -820,7 +814,8 @@ document.querySelectorAll(".faq details").forEach(function(det){
   if(!ctx)return;
   var chipText=chip?chip.lastChild:null,chipMag="";
   var W=0,H=0,raf=null,lastT=0,time=0,intensity=0,target=0,zoomT=0,
-      visible=false,hovering=false,boostUntil=0,chipOn=false;
+      visible=false,hovering=false,boostUntil=0,chipOn=false,
+      lastPointerMove=0,prevBox=null;
   var lens={x:0,y:0,vx:0,vy:0,tx:0,ty:0,r:0,vr:0};
   /* ponto focal da foto macro: o centro da colônia de bactérias,
      sobre a trama da lona */
@@ -883,6 +878,10 @@ document.querySelectorAll(".faq details").forEach(function(det){
     raf=null;
     var dt=Math.min((now-lastT)/1000,.05);lastT=now;
     var touchActive=now<boostUntil;
+    /* mouse parado sobre a cena não congela a lente: depois de 3s
+       sem mover, ela retoma sozinha o passeio pelo tatame — era
+       isso que fazia a lupa parecer estática no desktop */
+    if(hovering&&now-lastPointerMove>3000)hovering=false;
     /* a cena do prólogo está de fato na tela? No desktop o painel é
        sticky e continua "visível" para o IntersectionObserver mesmo
        já coberto pelo capítulo I — quem manda é a rolagem. No
@@ -901,7 +900,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
     var on=target>.5||intensity>.4;
     if(on!==chipOn){chipOn=on;panel.classList.toggle("micro-on",on);}
     if(intensity<=.01&&target===0){
-      ctx.clearRect(0,0,W,H);return;
+      ctx.clearRect(0,0,W,H);prevBox=null;return;
     }
     time+=dt;
     /* sem mouse nem dedo guiando: a lente passeia devagar pelo
@@ -913,23 +912,35 @@ document.querySelectorAll(".faq details").forEach(function(det){
         lens.tx=W*(.57+.15*Math.sin(time*.42));
         lens.ty=H*(.60+.07*Math.sin(time*.31+1.2));
       }else{
-        lens.tx=W*(.67+.09*Math.sin(time*.36));
-        lens.ty=H*(.61+.07*Math.sin(time*.27+1.2));
+        /* desktop: arco amplo pelo piso livre à direita do cartão,
+           do miolo da cena até perto do trilho de capítulos, com
+           uma segunda ondulação lenta por cima — passeio de câmera,
+           nunca parada no mesmo ponto */
+        var minX=Math.min(W-190,Math.max(W*.54,545)),maxX=W-190;
+        if(maxX<minX)maxX=minX;
+        var cx=(minX+maxX)/2,ax=(maxX-minX)/2;
+        lens.tx=cx+ax*Math.sin(time*.34)+W*.018*Math.sin(time*.83+1.7);
+        lens.ty=H*(.60+.085*Math.sin(time*.26+1.2)+.018*Math.cos(time*.71));
       }
     }
     /* mola macia e levemente subamortecida: desliza, passa um fio
        do ponto e assenta — movimento de câmera, não de cursor */
-    var sub=3,h=dt/sub,k;
+    var sub=3,h=dt/sub,k,desk=!mqMobile.matches;
+    /* desktop: mola mais macia e subamortecida (zeta ~.75) — desliza,
+       passa um fio do ponto e assenta com elasticidade; celular
+       mantém a mola aprovada */
+    var stiff=desk?26:34,damp=desk?7.7:10.4;
     for(k=0;k<sub;k++){
-      lens.vx+=(34*(lens.tx-lens.x)-10.4*lens.vx)*h;
-      lens.vy+=(34*(lens.ty-lens.y)-10.4*lens.vy)*h;
+      lens.vx+=(stiff*(lens.tx-lens.x)-damp*lens.vx)*h;
+      lens.vy+=(stiff*(lens.ty-lens.y)-damp*lens.vy)*h;
       lens.x+=lens.vx*h;lens.y+=lens.vy*h;
-      /* celular: lente ~35% menor que a original (raio 104 → até 68)
-         e proporcional à largura — numa tela estreita ela encolhe
-         junto, em vez de tomar metade da foto */
-      var baseR=mqMobile.matches?clamp(W*.175,54,68):156;
+      /* lente proporcional à tela nos dois casos: celular até 68 de
+         raio; desktop 8,8% da largura (Ø~254 em 1440, Ø~296 em
+         1920) — bem longe da lupa enorme da foto */
+      var baseR=desk?clamp(W*.088,104,148):clamp(W*.175,54,68);
       var rT=baseR*clamp(easeOutBack(intensity,1.05),0,1.05);
-      lens.vr+=(46*(rT-lens.r)-11.8*lens.vr)*h;
+      if(desk)rT*=1+.02*Math.sin(time*.6); /* respiro lento do vidro */
+      lens.vr+=((desk?38:46)*(rT-lens.r)-(desk?9.6:11.8)*lens.vr)*h;
       lens.r+=lens.vr*h;
     }
     draw();
@@ -945,17 +956,30 @@ document.querySelectorAll(".faq details").forEach(function(det){
        menor) a leva a ~3/4 da lente, com a trama da lona e o
        desfoque das bordas em volta — organismo em macro, nunca a
        foto da cena em miniatura */
-    var drawW=lens.r*2*lerp(1.22,mqMobile.matches?1.38:1.5,zoomEase)*(1+.012*Math.sin(time*.5)),
+    var drawW=lens.r*2*lerp(1.22,mqMobile.matches?1.38:1.62,zoomEase)*(1+.012*Math.sin(time*.5)),
         driftX=Math.sin(time*.23)*lens.r*.03,
-        driftY=Math.cos(time*.19)*lens.r*.025;
+        driftY=Math.cos(time*.19)*lens.r*.025,
+        /* desktop: foco um pouco mais baixo na foto para a colônia
+           nascer no centro do vidro, não no terço inferior */
+        focalY=mqMobile.matches?FOCAL_Y:.64;
     ctx.globalAlpha=clamp(alpha,0,1);
     ctx.drawImage(img,
-      lens.x-FOCAL_X*drawW+driftX,lens.y-FOCAL_Y*drawW+driftY,
+      lens.x-FOCAL_X*drawW+driftX,lens.y-focalY*drawW+driftY,
       drawW,drawW);
     ctx.globalAlpha=1;
   }
   function draw(){
-    ctx.clearRect(0,0,W,H);
+    /* limpa só a região da lente (anterior ∪ atual), não a tela
+       inteira a cada frame — mesmo visual, custo bem menor */
+    var pad=lens.r*2.15+12,
+        box=[lens.x-pad,lens.y-pad,pad*2,pad*2];
+    if(prevBox){
+      var ux=Math.min(prevBox[0],box[0]),uy=Math.min(prevBox[1],box[1]);
+      ctx.clearRect(ux,uy,
+        Math.max(prevBox[0]+prevBox[2],box[0]+box[2])-ux,
+        Math.max(prevBox[1]+prevBox[3],box[1]+box[3])-uy);
+    }else ctx.clearRect(0,0,W,H);
+    prevBox=box;
     if(lens.r<6)return;
     var zoomEase=smoother(zoomT),
         mag=lerp(2.1,mqMobile.matches?6.1:7.6,zoomEase),
@@ -971,7 +995,8 @@ document.querySelectorAll(".faq details").forEach(function(det){
     var glow=ctx.createRadialGradient(lens.x,lens.y,lens.r*.4,lens.x,lens.y,lens.r*2.1);
     glow.addColorStop(0,"rgba(217,249,157,"+(.13*intensity)+")");
     glow.addColorStop(1,"rgba(217,249,157,0)");
-    ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle=glow;
+    ctx.fillRect(lens.x-lens.r*2.1,lens.y-lens.r*2.1,lens.r*4.2,lens.r*4.2);
     ctx.save();
     ctx.beginPath();ctx.arc(lens.x,lens.y,lens.r,0,7);ctx.clip();
     /* fundo da lente enquanto a macro carrega: verde-escuro do
@@ -1035,7 +1060,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
 
   function pointAt(e){
     var r=scene.getBoundingClientRect();
-    var mx2=mqMobile.matches?76:118;
+    var mx2=mqMobile.matches?76:150;
     lens.tx=clamp(e.clientX-r.left,mx2,Math.max(mx2,W-mx2));
     /* a lente vive sobre o piso: mesmo apontando para a parede,
        ela desliza pela faixa do tatame */
@@ -1046,6 +1071,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
   }
   panel.addEventListener("pointermove",function(e){
     if(e.pointerType==="mouse"||e.pointerType==="pen"){
+      lastPointerMove=performance.now();
       /* sobre o cartão o mouse não guia — mas a lente continua
          visível passeando pelo piso, não some */
       if(overCard(e)){hovering=false;ensureLoop();return;}
