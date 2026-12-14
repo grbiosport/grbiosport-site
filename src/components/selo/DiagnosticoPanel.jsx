@@ -11,7 +11,8 @@ const ODOR = { Nenhum: 0, Leve: 5, Moderado: 10, Forte: 20 };
 const MANCHAS = { "Não": 0, Poucas: 5, Muitas: 10 };
 const SUJEIRA = { "Não": 0, Pouca: 5, Muita: 10 };
 const VENT = { Excelente: 0, Boa: 3, Regular: 7, Ruim: 10 };
-const PISOS = ["Tatame de lona/vinil", "Tatame EVA", "Piso vinílico (dança/pilates)", "Madeira (dança)", "Borracha (musculação)", "Outro"];
+const PISO_DEFAULT = "Tatame de lona/vinil";
+const PISOS = [PISO_DEFAULT, "Tatame EVA", "Piso vinílico (dança/pilates)", "Madeira (dança)", "Borracha (musculação)", "Outro"];
 
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -44,7 +45,7 @@ function calcular(f, p) {
 }
 
 const EMPTY = {
-  academia: "", bairro: "", tipo_piso: PISOS[0], area: "", alunos_dia: "", aulas_dia: "",
+  academia: "", bairro: "", tipo_piso: PISO_DEFAULT, area: "", alunos_dia: "", aulas_dia: "",
   odor: "Leve", manchas: "Poucas", umidade: "Não", sujeira_placas: "Pouca",
   ventilacao: "Boa", treino_infantil: "Não",
 };

@@ -17,8 +17,11 @@ import {
   Loader2, Plus, RefreshCw, Pencil, ShieldCheck, ShieldOff, Search, Trash2, Leaf, QrCode,
 } from "lucide-react";
 
+const PROTOCOLO_LONA =
+  "Tatame de lona/vinil — aspiração, extratora com água morna e quaternário 5ª geração (sem vapor)";
+// Lona/vinil é o padrão automático (maioria das academias); EVA e demais abaixo.
 const PROTOCOLOS = [
-  "Tatame de lona/vinil — aspiração, extratora com água morna e quaternário 5ª geração (sem vapor)",
+  PROTOCOLO_LONA,
   "Tatame EVA — aspiração, detergente neutro baixa umidade e quaternário 5ª geração (sem vapor)",
   "Piso vinílico (dança/pilates) — aspiração, mop úmido com quaternário compatível e enxágue",
   "Madeira (dança) — aspiração e mop quase seco com produto específico para madeira (sem vapor)",
@@ -26,7 +29,7 @@ const PROTOCOLOS = [
   "Equipamentos de academia — aspiração, detergente neutro, vapor 100°C Kärcher e quaternário 5ª geração",
   "Outro (personalizado)",
 ];
-const PROTOCOLO_DEFAULT = PROTOCOLOS[0];
+const PROTOCOLO_DEFAULT = PROTOCOLO_LONA;
 
 function formatDate(v) {
   if (!v) return "—";
