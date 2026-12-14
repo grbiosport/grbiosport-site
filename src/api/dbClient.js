@@ -196,6 +196,7 @@ export const db = {
     Academias: makeEntity("academias", { dateField: "ultima_higienizacao" }),
     Lead: makeEntity("leads", { returnRow: false }),
     Diagnosticos: makeEntity("diagnosticos"),
+    Prospectos: makeEntity("prospectos"),
     ParametrosPreco: makeEntity("parametros_preco", { dateField: "id" }),
   },
   integrations: {

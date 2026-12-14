@@ -70,3 +70,33 @@ create policy "leads exclusao admin"
   on public.leads for delete
   to authenticated
   using (lower(auth.jwt() ->> 'email') in ('grbiosport@gmail.com', 'raphaelzalfa@gmail.com'));
+
+-- Prospecção: banco de prospectos antes de virar cliente (só operadores).
+create table if not exists public.prospectos (
+  id uuid primary key default gen_random_uuid(),
+  created_date timestamptz not null default now(),
+  academia text not null,
+  professor text,
+  whatsapp text,
+  email text,
+  bairro text,
+  cidade text,
+  tipo_piso text,
+  area_estimada numeric,
+  origem text,
+  status text not null default 'a_contatar'
+    check (status in ('a_contatar','conversando','teste_agendado','proposta_enviada','fechou','nao_agora')),
+  ultimo_contato date,
+  proximo_passo text,
+  proximo_passo_data date,
+  observacoes text
+);
+
+alter table public.prospectos enable row level security;
+
+drop policy if exists "operadores prospectos" on public.prospectos;
+create policy "operadores prospectos"
+  on public.prospectos for all
+  to authenticated
+  using (lower(auth.jwt() ->> 'email') in ('grbiosport@gmail.com', 'raphaelzalfa@gmail.com'))
+  with check (lower(auth.jwt() ->> 'email') in ('grbiosport@gmail.com', 'raphaelzalfa@gmail.com'));

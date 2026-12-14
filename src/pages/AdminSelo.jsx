@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import QrCodeDialog from "@/components/selo/QrCodeDialog";
 import LeadsPanel from "@/components/selo/LeadsPanel";
 import DiagnosticoPanel from "@/components/selo/DiagnosticoPanel";
+import ProspeccaoPanel from "@/components/selo/ProspeccaoPanel";
 import Logo from "@/components/gr/Logo";
 import {
   Loader2, Plus, RefreshCw, Pencil, ShieldCheck, ShieldOff, Search, Trash2, Leaf, QrCode,
@@ -278,6 +279,8 @@ export default function AdminSelo() {
             })}
           </div>
         )}
+
+        <ProspeccaoPanel onAcademiaCriada={fetchList} />
 
         <DiagnosticoPanel />
 
