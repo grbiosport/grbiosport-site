@@ -12,7 +12,7 @@ create table if not exists public.academias (
   bairro text,
   endereco text,
   responsavel_tecnico text,
-  protocolo_utilizado text default 'Quaternário 5ª Geração e Vapor 100°C Kärcher',
+  protocolo_utilizado text default 'Aspiração seca, pré-limpeza de baixa umidade, extração e desinfecção hospitalar',
   status_selo text not null default 'Ativo' check (status_selo in ('Ativo', 'Inativo')),
   ultima_higienizacao timestamptz,
   frequencia_dias integer not null default 30

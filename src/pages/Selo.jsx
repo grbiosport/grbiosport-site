@@ -20,6 +20,17 @@ function formatDate(v) {
   });
 }
 
+// O painel interno guarda o detalhe operacional; no selo público só o método aparece,
+// sem marca de equipamento nem tipo exato de produto.
+function publicProtocol(v) {
+  const fallback = "Aspiração seca, pré-limpeza de baixa umidade, extração e desinfecção hospitalar";
+  if (!v) return fallback;
+  if (!/k\u00e4rcher|quatern\u00e1rio|detergente|enzim\u00e1tico|vapor/i.test(v)) return v;
+  const surface = v.includes("\u2014") ? v.split("\u2014")[0].trim() : "";
+  const prefix = surface && surface.length < 60 ? surface + " \u2014 " : "";
+  return prefix + "aspiração seca, pré-limpeza de baixa umidade, extração e desinfecção hospitalar";
+}
+
 function SealBadge({ inactive, status }) {
   const expired = inactive || status?.key === "vencida";
   const warn = !expired && status?.key === "atencao";
@@ -93,7 +104,7 @@ function ActiveSeal({ academia }) {
     { icon: MapPin, label: "Endereço", value: `${academia.endereco || "—"} · ${academia.bairro || "—"}` },
     { icon: CalendarClock, label: "Última Higienização", value: formatDate(academia.ultima_higienizacao) },
     { icon: CalendarClock, label: "Vencimento do Plano", value: formatDate(status.vencimento) },
-    { icon: FlaskConical, label: "Protocolo Técnico", value: academia.protocolo_utilizado || "Aspiração, detergente neutro baixa umidade e quaternário 5ª geração" },
+    { icon: FlaskConical, label: "Protocolo Técnico", value: publicProtocol(academia.protocolo_utilizado) },
     { icon: UserCheck, label: "Responsável Técnico", value: academia.responsavel_tecnico || "—" },
   ];
   return (

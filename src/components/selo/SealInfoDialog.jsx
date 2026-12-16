@@ -6,7 +6,7 @@ const GUARANTEES = [
   {
     icon: FlaskConical,
     title: "Desinfecção química profissional",
-    text: "Aplicação de quaternário de amônio de 5ª geração, eficaz contra bactérias, fungos e vírus.",
+    text: "Aplicação de desinfetante hospitalar de última geração, eficaz contra bactérias, fungos e vírus, com tempo de contato respeitado.",
   },
   {
     icon: Droplets,
