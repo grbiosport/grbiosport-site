@@ -4,7 +4,7 @@ import PoliticaLayout from "@/components/gr/PoliticaLayout";
 const SECTIONS = [
   {
     title: "1. Quem somos e como falar conosco",
-    text: "A GR Biosport é um serviço de biossegurança e higienização esportiva para tatames e pisos esportivos, com atendimento sob agendamento no Rio de Janeiro, Brasil. Esta política explica, em linguagem clara, quais dados pessoais coletamos neste site, para que usamos e quais são os seus direitos, conforme a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018). Para qualquer assunto sobre privacidade, fale conosco pelo e-mail contato@grbiosport.com.br.",
+    text: "A GR Biosport é um serviço de higienização e biossegurança para tatames e pisos esportivos, com atendimento sob agendamento no Rio de Janeiro, Brasil. Esta política explica, em linguagem clara, quais dados pessoais coletamos neste site, para que usamos e quais são os seus direitos, conforme a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018). Para qualquer assunto sobre privacidade, fale conosco pelo e-mail contato@grbiosport.com.br.",
   },
   {
     title: "2. Quais dados coletamos",
