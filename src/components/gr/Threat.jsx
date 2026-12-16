@@ -32,7 +32,7 @@ export default function Threat() {
       <div className="absolute inset-0 opacity-15 pointer-events-none">
         <img loading="lazy" decoding="async"
           src="/cdn-cgi/image/width=900,quality=78,format=auto/https://grbiosport.com.br/images/d65b8a654_generated_image.png"
-          alt="Visualização microscópica de bactérias e vírus"
+          alt="Ilustração microscópica de bactérias e vírus"
           className="w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#1A1A1A] via-[#1A1A1A]/80 to-[#1A1A1A]" />
