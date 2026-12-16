@@ -11,7 +11,7 @@ const GUARANTEES = [
   {
     icon: Droplets,
     title: "Método por tipo de piso",
-    text: "Aspiração prévia, limpeza de baixa umidade e extração da solução, sem vapor em tatames de EVA e de lona, para preservar o material e alcançar as juntas sem encharcar.",
+    text: "Aspiração prévia, limpeza de baixa umidade e extração da solução em tatames de EVA e de lona, para preservar o material e alcançar as juntas sem encharcar.",
   },
   {
     icon: ClipboardCheck,
