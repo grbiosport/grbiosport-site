@@ -10,6 +10,7 @@ import Home from '@/pages/Home';
 import Selo from '@/pages/Selo';
 const AdminSelo = React.lazy(() => import('@/pages/AdminSelo'));
 import PoliticaBiosseguranca from '@/pages/PoliticaBiosseguranca';
+import Privacidade from '@/pages/Privacidade';
 import ExportarSelo from '@/pages/ExportarSelo';
 import ExportarSite from '@/pages/ExportarSite';
 import Login from '@/pages/Login';
@@ -28,6 +29,7 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/selo/:slug" element={<Selo />} />
             <Route path="/politica-de-biosseguranca" element={<PoliticaBiosseguranca />} />
+            <Route path="/privacidade" element={<Privacidade />} />
             <Route path="/html-selo" element={<ExportarSelo />} />
             <Route path="/html-site" element={<ExportarSite />} />
             <Route path="/login" element={<Login />} />

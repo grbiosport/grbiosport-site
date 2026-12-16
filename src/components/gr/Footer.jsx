@@ -75,6 +75,11 @@ export default function Footer() {
                     <FileText className="w-3.5 h-3.5 text-[#6FA84A]" />Política de Biossegurança
                   </Link>
                 </li>
+                <li>
+                  <Link to="/privacidade" className="text-white/70 hover:text-[#6FA84A] transition-colors text-sm inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#6FA84A]" />Política de Privacidade
+                  </Link>
+                </li>
               </ul>
             </div>
             <div>
