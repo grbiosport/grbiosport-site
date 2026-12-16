@@ -4,7 +4,7 @@ import PoliticaLayout from "@/components/gr/PoliticaLayout";
 const SECTIONS = [
   {
     title: "1. Quem somos e como falar conosco",
-    text: "A GR Biosport é um serviço de biossegurança e higienização esportiva para tatames e pisos esportivos, com atendimento sob agendamento no Rio de Janeiro, Brasil. Esta política explica, em linguagem clara, quais dados pessoais coletamos neste site, para que usamos e quais são os seus direitos, conforme a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018). Para qualquer assunto sobre privacidade, fale conosco pelo e-mail grbiosport@gmail.com.",
+    text: "A GR Biosport é um serviço de biossegurança e higienização esportiva para tatames e pisos esportivos, com atendimento sob agendamento no Rio de Janeiro, Brasil. Esta política explica, em linguagem clara, quais dados pessoais coletamos neste site, para que usamos e quais são os seus direitos, conforme a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018). Para qualquer assunto sobre privacidade, fale conosco pelo e-mail contato@grbiosport.com.br.",
   },
   {
     title: "2. Quais dados coletamos",
@@ -28,7 +28,7 @@ const SECTIONS = [
   },
   {
     title: "7. Seus direitos (LGPD)",
-    text: "Você pode, a qualquer momento e gratuitamente, pedir: confirmação de que tratamos seus dados; acesso aos dados; correção de dados incompletos, inexatos ou desatualizados; anonimização, bloqueio ou eliminação de dados desnecessários ou excessivos; portabilidade; eliminação dos dados tratados com o seu consentimento; informação sobre com quem compartilhamos seus dados; e revogação do consentimento, quando ele for a base do tratamento. Basta escrever para grbiosport@gmail.com — responderemos o quanto antes.",
+    text: "Você pode, a qualquer momento e gratuitamente, pedir: confirmação de que tratamos seus dados; acesso aos dados; correção de dados incompletos, inexatos ou desatualizados; anonimização, bloqueio ou eliminação de dados desnecessários ou excessivos; portabilidade; eliminação dos dados tratados com o seu consentimento; informação sobre com quem compartilhamos seus dados; e revogação do consentimento, quando ele for a base do tratamento. Basta escrever para contato@grbiosport.com.br — responderemos o quanto antes.",
   },
   {
     title: "8. Segurança",
@@ -51,7 +51,7 @@ export default function Privacidade() {
       title="Política de" titleEm="Privacidade"
       subtitle="Vigente a partir de 15 de dezembro de 2026 · LGPD (Lei nº 13.709/2018)"
       sections={SECTIONS}
-      footer={<p style={{marginTop:"2.4rem"}}>Dúvidas sobre privacidade? Escreva para <a className="mail" href="mailto:grbiosport@gmail.com?subject=Privacidade%20GR%20Biosport">grbiosport@gmail.com</a>.</p>}
+      footer={<p style={{marginTop:"2.4rem"}}>Dúvidas sobre privacidade? Escreva para <a className="mail" href="mailto:contato@grbiosport.com.br?subject=Privacidade%20GR%20Biosport">contato@grbiosport.com.br</a>.</p>}
     />
   );
 }

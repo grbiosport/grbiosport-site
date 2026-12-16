@@ -139,7 +139,7 @@ td:last-child{text-align:right;color:#fff}
 <div><p class="sub">Plano recomendado</p><p class="big">${d.plano}</p><p>${d.visitas_semana} higienizações por semana</p></div>
 <div><p class="sub">Investimento mensal</p><p class="big">${brl(d.contrato_mensal)}</p><p>${brl(d.preco_visita)} por visita · atendimento sob agendamento</p></div>
 </div>
-<p style="color:#9db89a;margin-top:24px">Inclui protocolo por tipo de piso, selo de certificação com QR Code verificável e registro de cada higienização. Rio de Janeiro, Brasil · grbiosport@gmail.com<br>Gustavo (21) 99794-3603 · Raphael (21) 98078-8008 (WhatsApp)</p>
+<p style="color:#9db89a;margin-top:24px">Inclui protocolo por tipo de piso, selo de certificação com QR Code verificável e registro de cada higienização. Rio de Janeiro, Brasil · contato@grbiosport.com.br<br>Gustavo (21) 99794-3603 · Raphael (21) 98078-8008 (WhatsApp)</p>
 <script>window.onload=()=>window.print()<\/script></body></html>`);
     w.document.close();
   };

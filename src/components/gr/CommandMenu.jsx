@@ -68,8 +68,8 @@ export default function CommandMenu({ open, onClose }) {
               SOLICITAR DIAGNÓSTICO NO WHATSAPP
             </a>
             <div className="flex items-center justify-between text-sm">
-              <a href="mailto:grbiosport@gmail.com" className="text-white/60 hover:text-[#6FA84A] transition-colors">
-                grbiosport@gmail.com
+              <a href="mailto:contato@grbiosport.com.br" className="text-white/60 hover:text-[#6FA84A] transition-colors">
+                contato@grbiosport.com.br
               </a>
               <a href="/login" className="text-white/60 hover:text-[#6FA84A] transition-colors">
                 Área do Operador

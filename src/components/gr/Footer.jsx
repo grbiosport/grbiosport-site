@@ -33,13 +33,13 @@ export default function Footer() {
             <div>
               <Logo size={72} />
               <p className="text-white/40 text-xs mt-4 max-w-[16rem] leading-relaxed">
-                Biossegurança e higienização esportiva para tatames e pisos de alta performance.
+                Higienização para tatames e pisos esportivos, com programa de biossegurança e selo verificável por QR Code.
               </p>
             </div>
             <div>
               <p className="ghost-data mb-4 flex items-center gap-2"><Headset className="w-3.5 h-3.5" />ATENDIMENTO</p>
-              <a href="mailto:grbiosport@gmail.com?subject=Atendimento%20GR%20Biosport" className="block text-white/70 hover:text-[#6FA84A] transition-colors text-sm">
-                grbiosport@gmail.com
+              <a href="mailto:contato@grbiosport.com.br?subject=Atendimento%20GR%20Biosport" className="block text-white/70 hover:text-[#6FA84A] transition-colors text-sm">
+                contato@grbiosport.com.br
               </a>
               <div className="mt-2 space-y-1.5">
                 {CONTATOS.map((c) => (
