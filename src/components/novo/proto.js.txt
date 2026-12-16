@@ -119,7 +119,7 @@ function measure(){
 }
 function resetShots(){
   shots.forEach(function(sh,i){
-    sh.key="";sh.vis=null;sh.pe=null;sh.wc="";
+    sh.key="";sh.vis=null;sh.pe=null;sh.wc="";sh.off=false;
     if(sh.img){sh.img.style.transform="";sh.img.style.filter="";sh.img.style.willChange="auto";}
     if(sh.card){sh.card.style.opacity="";sh.card.style.visibility="";sh.card.style.pointerEvents="";sh.card.style.transform="";}
     if(sh.mega){sh.mega.style.transform="";sh.mega.style.opacity="";}
@@ -159,6 +159,12 @@ function renderFilm(){
         if(peak>intensityTarget){intensityTarget=peak;candidate=i;candidateE=e;}
       }
       var sh=shots[i];
+      /* painel fora da troca (ainda nao entrou ou ja coberto):
+         escreve o estado final uma vez e sai do loop — sem isso o
+         parallax do mouse reescrevia os 8 paineis a cada frame */
+      var off=(e<=0||o>=1);
+      if(off&&sh.off)return;
+      sh.off=off;
       var key=Math.round(e*400)+":"+Math.round(o*400)+
               ":"+Math.round(mxNow*160)+":"+Math.round(myNow*160);
       if(key===sh.key)return;               /* nada mudou: nenhuma escrita */
@@ -177,11 +183,11 @@ function renderFilm(){
       var panY=lerp(3.6,-.7,ee)-os*2.2;
       sh.img.style.transform="translate("+panX.toFixed(2)+"%,"+panY.toFixed(2)+"%) translate("+
         (mxNow*-8).toFixed(1)+"px,"+(myNow*-5).toFixed(1)+"px) scale("+scale.toFixed(3)+")";
-      if(finePointer.matches){
-        var blur=(1-es)*3+os*2.6;
-        sh.img.style.filter="blur("+blur.toFixed(1)+"px) brightness("+
-          (lerp(1.09,1,es)-os*.06).toFixed(3)+") saturate("+lerp(.88,1.02,es).toFixed(3)+")";
-      }
+      /* sem filter na foto: blur+brightness+saturate numa imagem de
+         tela cheia a cada frame era o maior custo da rolagem no
+         desktop (re-rasteriza a cena inteira). A puxada de foco
+         continua pelo veu de luz (--veil) + flare + zoom, que sao
+         so opacidade/transform e o compositor resolve na GPU. */
       if(sh.mega){
         sh.mega.style.transform="translate("+(sh.dir*lerp(5,0,ee)-os*sh.dir*3).toFixed(2)+
           "%,"+lerp(18,0,ee).toFixed(1)+"px)";
@@ -360,8 +366,8 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
   }
   /* paleta clara nos dois: verde-limão pálido, verde-água claro e
      branco quente — poeira de luz, nunca verde escuro saturado. */
-  var spritesDesk=[sprite("163,230,53",1),sprite("190,242,100",1),
-                   sprite("134,239,172",1)];
+  var spritesDesk=[sprite("101,163,13",1),sprite("132,204,22",1),
+                   sprite("22,163,74",1)];
   var sprites=[sprite("163,230,53"),sprite("190,242,100"),
                sprite("217,249,157"),sprite("255,255,255")];
   var W=0,H=0,motes=[],raf=null,last=0,t=0;
@@ -372,7 +378,7 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
        O canvas é fixo na tela inteira, então a poeira fina
        acompanha a rolagem do prólogo ao rodapé. */
     var count=desk
-      ?clamp(Math.round(area/52000),24,42)
+      ?clamp(Math.round(area/38000),34,58)
       :clamp(Math.round(area/80000),8,14);
     motes=[];
     for(var i=0;i<count;i++){
@@ -380,13 +386,13 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
       motes.push({
         x:Math.random()*W,
         y:Math.random()*H,
-        r:desk?.7+Math.random()*1.1:.6+Math.random()*.9,
+        r:desk?.9+Math.random()*1.3:.6+Math.random()*.9,
         rise:desk?2+Math.random()*3.5:2.5+Math.random()*4, /* subida bem lenta, px/s */
         sway:4+Math.random()*10,           /* amplitude do balanço */
         swaySpeed:.12+Math.random()*.25,
         phase:Math.random()*Math.PI*2,
         twinkle:.3+Math.random()*.6,
-        alpha:desk?.10+Math.random()*.12:.08+Math.random()*.10,
+        alpha:desk?.20+Math.random()*.16:.08+Math.random()*.10,
         img:desk
           ?spritesDesk[pick<.32?0:(pick<.78?1:2)]
           :sprites[pick<.55?0:(pick<.82?1:(pick<.937?2:3))]
@@ -420,7 +426,7 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
       var x=m.x+Math.sin(t*m.swaySpeed+m.phase)*m.sway;
       /* cintilação rasa e lenta: a poeira respira, não pisca */
       var a=m.alpha*(0.8+0.2*Math.sin(t*m.twinkle+m.phase*2));
-      var d=m.r*(mqMobile.matches?4.5:5); /* diâmetro do sprite: poeira fina */
+      var d=m.r*(mqMobile.matches?4.5:6.5); /* diâmetro do sprite: poeira fina */
       ctx.globalAlpha=a;
       ctx.drawImage(m.img,x-d/2,m.y-d/2,d,d);
     }
