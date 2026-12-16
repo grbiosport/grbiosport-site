@@ -212,12 +212,12 @@
    (950ms, passa um pouco e assenta — elástico leve), com arrasto/
    swipe, setas, indicadores e auto-avanço que pausa na interação. */
 .risk-carousel{width:min(800px,calc(100% - 48px));margin:2.4rem auto 0;min-width:0}
-.risk-stage{overflow:hidden;width:100%;padding-block:16px;margin-block:-16px;
+.risk-stage{overflow:hidden;width:100%;border-radius:26px;background:#0c2114;
   cursor:grab;touch-action:pan-y;overscroll-behavior-x:contain}
 .risk-stage.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .risk-stage:focus-visible{outline-offset:-3px}
 .risk-grid{display:flex;align-items:stretch;width:100%;
-  transition:transform .95s cubic-bezier(.22,1.18,.36,1);will-change:transform}
+  transition:transform 1.05s cubic-bezier(.22,1.18,.36,1);will-change:transform}
 .risk-grid.no-anim{transition:none}
 /* card escuro com fundo fotográfico sutil (cena real da academia sob
    véu verde bem fechado): título serifado claro, itálico verde-limão,
@@ -228,8 +228,8 @@
   display:flex;flex-direction:column;
   border-radius:26px;padding:1.7rem 1.8rem;color:#eef7ea;
   background:#0c2114;border:1px solid rgba(163,230,53,.38);
-  box-shadow:0 22px 48px rgba(10,26,16,.34),inset 0 1px 0 rgba(255,255,255,.18);
-  opacity:.55;transition:opacity .7s var(--ease)}
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(163,230,53,.12);
+  opacity:.88;transition:opacity .85s var(--ease)}
 .risk::before{content:"";position:absolute;inset:0;z-index:-2;
   background-position:center;background-size:cover;opacity:.92;
   transform:scale(1.08);transition:transform 6.5s var(--ease)}
@@ -287,6 +287,12 @@
 @media (prefers-reduced-motion:reduce){
   .risk-grid,.risk,.risk::before{transition:none}
   .risk{opacity:1}
+}
+@media (prefers-reduced-motion:reduce) and (min-width:761px){
+  .risk-grid{transition:transform 1.05s cubic-bezier(.22,1.18,.36,1) !important}
+  .risk{opacity:.88;transition:opacity .85s var(--ease) !important}
+  .risk.is-active{opacity:1}
+  .risk::before{transition:transform 6.5s var(--ease) !important}
 }
 /* comparação: limpeza comum x protocolo GR */
 .versus{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem}

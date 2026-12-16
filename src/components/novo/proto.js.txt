@@ -2202,6 +2202,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
   });
   inner.insertBefore(lastClone,cards[0]);
   inner.appendChild(firstClone);
+  var carouselAnim=!(reduced&&!window.matchMedia("(min-width:761px)").matches);
   var active=0,pos=1,visible=false,hovering=false,focused=false,
       pauseUntil=0,timer=null,dragging=false,jumpTimer=null;
   cards.forEach(function(card,i){
@@ -2245,8 +2246,8 @@ document.querySelectorAll(".faq details").forEach(function(det){
     else{active=((i%len)+len)%len;pos=active+1;}
     if(user)pauseUntil=Date.now()+14000;
     clearTimeout(jumpTimer);
-    jumpTimer=setTimeout(settle,reduced?60:1050);
-    apply(!reduced);paint();schedule();
+    jumpTimer=setTimeout(settle,carouselAnim?1150:60);
+    apply(carouselAnim);paint();schedule();
   }
   function schedule(){
     clearTimeout(timer);
@@ -2293,7 +2294,7 @@ document.querySelectorAll(".faq details").forEach(function(det){
     var vel=dx/dt,threshold=Math.min(70,stage.clientWidth*.16);
     if(!cancelled&&(dx<-threshold||(dx<-24&&vel<-.45)))goTo(active+1,true);
     else if(!cancelled&&(dx>threshold||(dx>24&&vel>.45)))goTo(active-1,true);
-    else{apply(!reduced);schedule();}
+    else{apply(carouselAnim);schedule();}
   }
   stage.addEventListener("pointerup",function(){endDrag(false);});
   stage.addEventListener("pointercancel",function(){endDrag(true);});

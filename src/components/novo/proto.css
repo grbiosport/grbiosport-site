@@ -701,12 +701,12 @@ body.ready .scanline{animation:scanSweep 1.7s cubic-bezier(.45,0,.2,1) .3s both}
    (950ms, passa um pouco e assenta — elástico leve), com arrasto/
    swipe, setas, indicadores e auto-avanço que pausa na interação. */
 .risk-carousel{width:min(800px,calc(100% - 48px));margin:2.4rem auto 0;min-width:0}
-.risk-stage{overflow:hidden;width:100%;padding-block:16px;margin-block:-16px;
+.risk-stage{overflow:hidden;width:100%;border-radius:26px;background:#0c2114;
   cursor:grab;touch-action:pan-y;overscroll-behavior-x:contain}
 .risk-stage.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .risk-stage:focus-visible{outline-offset:-3px}
 .risk-grid{display:flex;align-items:stretch;width:100%;
-  transition:transform .95s cubic-bezier(.22,1.18,.36,1);will-change:transform}
+  transition:transform 1.05s cubic-bezier(.22,1.18,.36,1);will-change:transform}
 .risk-grid.no-anim{transition:none}
 /* card escuro com fundo fotográfico sutil (cena real da academia sob
    véu verde bem fechado): título serifado claro, itálico verde-limão,
@@ -717,8 +717,8 @@ body.ready .scanline{animation:scanSweep 1.7s cubic-bezier(.45,0,.2,1) .3s both}
   display:flex;flex-direction:column;
   border-radius:26px;padding:1.7rem 1.8rem;color:#eef7ea;
   background:#0c2114;border:1px solid rgba(163,230,53,.38);
-  box-shadow:0 22px 48px rgba(10,26,16,.34),inset 0 1px 0 rgba(255,255,255,.18);
-  opacity:.55;transition:opacity .7s var(--ease)}
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(163,230,53,.12);
+  opacity:.88;transition:opacity .85s var(--ease)}
 .risk::before{content:"";position:absolute;inset:0;z-index:-2;
   background-position:center;background-size:cover;opacity:.92;
   transform:scale(1.08);transition:transform 6.5s var(--ease)}
@@ -1443,4 +1443,9 @@ body.hero-dive-active .wa-fab::after{animation:none;box-shadow:none}
     animation-duration:3.4s !important;animation-iteration-count:infinite !important}
   .micro-chip{transition:opacity .65s var(--ease),transform .75s cubic-bezier(.34,1.56,.64,1) !important}
   #motes{transition:opacity 1.4s ease !important}
+  /* carrossel de amostras: passagem suave e elastica tambem no
+     monitor com animacoes reduzidas (nada de troca seca) */
+  .risk-grid{transition:transform 1.05s cubic-bezier(.22,1.18,.36,1) !important}
+  .risk{transition:opacity .85s var(--ease) !important}
+  .risk::before{transition:transform 6.5s var(--ease) !important}
 }
