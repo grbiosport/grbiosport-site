@@ -25,7 +25,7 @@ function formatDate(v) {
 function publicProtocol(v) {
   const fallback = "Aspiração seca, pré-limpeza de baixa umidade, extração e desinfecção hospitalar";
   if (!v) return fallback;
-  if (!/k\u00e4rcher|quatern\u00e1rio|detergente|enzim\u00e1tico|vapor/i.test(v)) return v;
+  if (!/k\u00e4rcher|quatern\u00e1rio|deterg\u0065nte|enzim\u00e1tico|vapor/i.test(v)) return v;
   const surface = v.includes("\u2014") ? v.split("\u2014")[0].trim() : "";
   const prefix = surface && surface.length < 60 ? surface + " \u2014 " : "";
   return prefix + "aspiração seca, pré-limpeza de baixa umidade, extração e desinfecção hospitalar";
