@@ -6,6 +6,10 @@ if(!reduced)document.documentElement.classList.add("gr-motion");
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function lerp(a,b,t){return a+(b-a)*t;}
 function smooth(t){t=clamp(t,0,1);return t*t*(3-2*t);}
+/* smootherstep: derivada zero no inicio e no fim — a troca de
+   capitulo comeca e termina sem tranco, mesmo com a rolagem
+   em velocidade constante (era o corte seco entre capitulos) */
+function smoother(t){t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);}
 
 /* ================= o filme =================
    Painéis reais em fluxo normal, empilhados. O JS só adiciona a
@@ -159,7 +163,8 @@ function renderFilm(){
               ":"+Math.round(mxNow*160)+":"+Math.round(myNow*160);
       if(key===sh.key)return;               /* nada mudou: nenhuma escrita */
       sh.key=key;
-      var ee=easeOutBack(e,.85);
+      var es=smoother(e),os=smoother(o);
+      var ee=easeOutBack(es,.65);
       /* desktop: filme completo */
       var wc=((e>0&&e<1)||(o>0&&o<1))?"transform":"auto";
       if(sh.wc!==wc){sh.wc=wc;sh.img.style.willChange=wc;}
@@ -167,39 +172,39 @@ function renderFilm(){
          fechado no canto do capítulo abrindo ao assentar, empurrão de
          zoom na saída rumo ao canto seguinte, com desfoque de foco,
          véu de luz e flare costurando o deslocamento */
-      var scale=lerp(1.42,1.09,ee)+o*.3;
-      var panX=sh.dir*(lerp(-3.4,1.2,ee)+o*3.4);
-      var panY=lerp(5,-1,ee)-o*3;
+      var scale=lerp(1.3,1.06,ee)+os*.18;
+      var panX=sh.dir*(lerp(-2.6,.9,ee)+os*2.6);
+      var panY=lerp(3.6,-.7,ee)-os*2.2;
       sh.img.style.transform="translate("+panX.toFixed(2)+"%,"+panY.toFixed(2)+"%) translate("+
         (mxNow*-8).toFixed(1)+"px,"+(myNow*-5).toFixed(1)+"px) scale("+scale.toFixed(3)+")";
       if(finePointer.matches){
-        var blur=(1-e)*4.5+o*4;
+        var blur=(1-es)*3+os*2.6;
         sh.img.style.filter="blur("+blur.toFixed(1)+"px) brightness("+
-          (lerp(1.13,1,e)-o*.09).toFixed(3)+") saturate("+lerp(.82,1.03,e).toFixed(3)+")";
+          (lerp(1.09,1,es)-os*.06).toFixed(3)+") saturate("+lerp(.88,1.02,es).toFixed(3)+")";
       }
       if(sh.mega){
-        sh.mega.style.transform="translate("+(sh.dir*lerp(7,0,ee)-o*sh.dir*4).toFixed(2)+
-          "%,"+lerp(26,0,ee).toFixed(1)+"px)";
-        sh.mega.style.opacity=(.25+.45*ee-o*.35).toFixed(3);
+        sh.mega.style.transform="translate("+(sh.dir*lerp(5,0,ee)-os*sh.dir*3).toFixed(2)+
+          "%,"+lerp(18,0,ee).toFixed(1)+"px)";
+        sh.mega.style.opacity=(.25+.45*ee-os*.3).toFixed(3);
       }
-      pn.style.setProperty("--veil",clamp((1-e)*.55+o*.35,0,1).toFixed(3));
-      var leak=Math.max(Math.sin(Math.PI*e)*.55,Math.sin(Math.PI*o)*.4);
+      pn.style.setProperty("--veil",clamp((1-es)*.45+os*.28,0,1).toFixed(3));
+      var leak=Math.max(Math.sin(Math.PI*e)*.4,Math.sin(Math.PI*o)*.3);
       pn.style.setProperty("--leak",leak.toFixed(3));
-      pn.style.setProperty("--leak-x",lerp(-16,16,e).toFixed(1)+"%");
-      if(sh.cue)sh.cue.style.opacity=String(clamp(1-o*3.2,0,1));
+      pn.style.setProperty("--leak-x",lerp(-12,12,es).toFixed(1)+"%");
+      if(sh.cue)sh.cue.style.opacity=String(clamp(1-os*2.6,0,1));
       if(sh.card){
-        var enter=clamp((e-.4)/.52,0,1);
-        var out=clamp(o/.34,0,1);
-        var ce=easeOutBack(enter,1.15),op=smooth(enter)*(1-out);
+        var enter=smoother(clamp((e-.28)/.62,0,1));
+        var out=smoother(clamp(o/.55,0,1));
+        var ce=easeOutBack(enter,.9),op=smooth(enter)*(1-out);
         sh.card.style.opacity=op.toFixed(3);
         setCardState(sh,op);
-        sh.card.style.transform="translateY("+(lerp(66,0,ce)-out*38).toFixed(1)+"px) scale("+
-          (lerp(.962,1,smooth(enter))-out*.022).toFixed(3)+") rotate("+
-          (sh.dir*lerp(.7,0,ee)).toFixed(2)+"deg)";
+        sh.card.style.transform="translateY("+(lerp(48,0,ce)-out*26).toFixed(1)+"px) scale("+
+          (lerp(.97,1,smooth(enter))-out*.016).toFixed(3)+") rotate("+
+          (sh.dir*lerp(.45,0,ee)).toFixed(2)+"deg)";
         sh.kids.forEach(function(kid,k){
-          var kp=clamp((enter-k*.1)/.55,0,1);
+          var kp=clamp((enter-k*.08)/.6,0,1);
           kid.style.opacity=(smooth(kp)*(1-out)).toFixed(3);
-          kid.style.transform="translateY("+lerp(18,0,easeOutCubic(kp)).toFixed(1)+"px)";
+          kid.style.transform="translateY("+lerp(14,0,easeOutCubic(kp)).toFixed(1)+"px)";
         });
       }
     });
@@ -231,7 +236,7 @@ function renderFilm(){
   }
   /* letterbox e intertítulo: só desktop (no celular estão display:none) */
   if(!mobile){
-    intensity+=(intensityTarget-intensity)*.14;
+    intensity+=(intensityTarget-intensity)*.075;
     if(intensity<.004)intensity=0;
     var show=inFilmNow?intensity:0;
     if(Math.abs(show-lastShow)>.002||candidate>=0){
@@ -242,9 +247,9 @@ function renderFilm(){
         var idx=scrollingDown?candidate:Math.max(0,candidate-1);
         if(idx!==lastInterIdx){lastInterIdx=idx;interRn.textContent=NUMERALS[idx];interNm.textContent=NAMES[idx];}
       }
-      intertitle.style.opacity=(show*.94).toFixed(3);
-      intertitle.style.transform="scale("+lerp(.93,1.04,candidateE).toFixed(3)+
-        ") translateY("+lerp(14,-10,candidateE).toFixed(1)+"px)";
+      intertitle.style.opacity=(show*.9).toFixed(3);
+      intertitle.style.transform="scale("+lerp(.96,1.02,smoother(candidateE)).toFixed(3)+
+        ") translateY("+lerp(10,-7,smoother(candidateE)).toFixed(1)+"px)";
     }
   }else{intensity=0;}
   var progOp=(inFilmNow&&!mobile)?"1":"0";
@@ -259,7 +264,7 @@ function renderFilm(){
    letterbox, parallax do mouse ou partículas no desktop. Parou,
    dorme — zero custo com a página aberta no celular. */
 function loop(){
-  mxNow+=(mx-mxNow)*.05; myNow+=(my-myNow)*.05;
+  mxNow+=(mx-mxNow)*.04; myNow+=(my-myNow)*.04;
   var sy=window.scrollY,moved=sy!==lastSy;
   lastSy=sy;
   var busy=moved||forceRender||
