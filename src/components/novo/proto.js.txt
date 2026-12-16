@@ -318,9 +318,11 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
    amostras e epílogo — como o site soltava lá atrás. (A versão
    anterior era WebGL, só aparecia dentro do filme e sumia justamente
    nas seções de baixo; além de carregar 865KB de three.js para isso.)
-   Agora é um canvas 2D leve: poucas dezenas de motes verde-limão,
-   âmbar e brancos subindo em deriva lenta, com balanço lateral e
-   cintilação suave. Pausa com a aba escondida, respeita
+   Agora é um canvas 2D leve: poeira fina e sutil — poucas motes
+   bem pequenas, claras e quase transparentes, subindo em deriva
+   bem lenta, como luz atravessando o ar de um ambiente limpo
+   (nunca pontos escuros que pareçam sujeira). Pausa com a aba
+   escondida, respeita
    prefers-reduced-motion e nunca captura toque nem rolagem. */
 (function initMotes(){
   var canvas=document.getElementById("motes");
@@ -328,61 +330,58 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
   var ctx=canvas.getContext("2d");
   if(!ctx){canvas.style.display="none";return;}
   /* sprite radial pré-renderizado por cor: desenhar é só drawImage.
-     Núcleo definido + halo: o gradiente antigo era quase só halo e
-     sobre o fundo claro do monitor a partícula sumia — o Raphael
-     olhou para o PC e não viu partícula nenhuma. */
+     Sem núcleo marcado: só um halo macio de poeira fina — ponto
+     definido e escuro lia como sujeira na tela (pedido do Raphael
+     em 16/12/2026: mostrar limpeza, não sujeira). */
   function sprite(rgb,core){
     var c=document.createElement("canvas");c.width=c.height=64;
     var x=c.getContext("2d");
     var g=x.createRadialGradient(32,32,1,32,32,30);
     if(core){
-      g.addColorStop(0,"rgba("+rgb+",1)");
-      g.addColorStop(.18,"rgba("+rgb+",.72)");
-      g.addColorStop(.42,"rgba("+rgb+",.30)");
+      g.addColorStop(0,"rgba("+rgb+",.85)");
+      g.addColorStop(.22,"rgba("+rgb+",.38)");
+      g.addColorStop(.5,"rgba("+rgb+",.12)");
     }else{
-      g.addColorStop(0,"rgba("+rgb+",1)");
-      g.addColorStop(.35,"rgba("+rgb+",.55)");
+      g.addColorStop(0,"rgba("+rgb+",.8)");
+      g.addColorStop(.4,"rgba("+rgb+",.28)");
     }
     g.addColorStop(1,"rgba("+rgb+",0)");
     x.fillStyle=g;x.fillRect(0,0,64,64);
     if(core){
-      x.beginPath();x.arc(32,32,3.5,0,7);
-      x.fillStyle="rgba("+rgb+",.55)";x.fill();
+      x.beginPath();x.arc(32,32,2,0,7);
+      x.fillStyle="rgba("+rgb+",.28)";x.fill();
     }
     return c;
   }
-  /* desktop: verdes saturados e escuros o bastante para ler sobre
-     cena clara, vidro claro e seção clara — branco e lima pálido
-     eram invisíveis ali. Celular mantém a paleta aprovada. */
-  var spritesDesk=[sprite("63,140,40",1),sprite("101,163,13",1),
-                   sprite("34,170,90",1)];
-  var sprites=[sprite("101,163,13"),sprite("163,230,53"),
-               sprite("217,164,65"),sprite("255,255,255")];
+  /* paleta clara nos dois: verde-limão pálido, verde-água claro e
+     branco quente — poeira de luz, nunca verde escuro saturado. */
+  var spritesDesk=[sprite("163,230,53",1),sprite("190,242,100",1),
+                   sprite("134,239,172",1)];
+  var sprites=[sprite("163,230,53"),sprite("190,242,100"),
+               sprite("217,249,157"),sprite("255,255,255")];
   var W=0,H=0,motes=[],raf=null,last=0,t=0;
   function seed(){
     var area=W*H,desk=!mqMobile.matches;
-    /* desktop: campo denso o bastante para estar presente em toda
-       a página — filme, amostras e epílogo, sobre qualquer fundo
-       claro — sem virar neve: são dezenas de pontos de luz verde
-       subindo devagar. No celular fica como está, que já foi
-       aprovado. O canvas é fixo na tela inteira, então a presença
+    /* poucas motes: presença leve em toda a página — filme,
+       amostras, epílogo e rodapé — sem pesar nem sujar a tela.
+       O canvas é fixo na tela inteira, então a poeira fina
        acompanha a rolagem do prólogo ao rodapé. */
     var count=desk
-      ?clamp(Math.round(area/16000),70,110)
-      :clamp(Math.round(area/43333),16,26); /* ~40% menos que a versao anterior */
+      ?clamp(Math.round(area/52000),24,42)
+      :clamp(Math.round(area/80000),8,14);
     motes=[];
     for(var i=0;i<count;i++){
       var pick=Math.random();
       motes.push({
         x:Math.random()*W,
         y:Math.random()*H,
-        r:desk?1.7+Math.random()*2.8:.9+Math.random()*2.1,
-        rise:desk?4+Math.random()*7:4.5+Math.random()*9, /* subida bem lenta, px/s */
-        sway:6+Math.random()*16,           /* amplitude do balanço */
-        swaySpeed:.18+Math.random()*.4,
+        r:desk?.7+Math.random()*1.1:.6+Math.random()*.9,
+        rise:desk?2+Math.random()*3.5:2.5+Math.random()*4, /* subida bem lenta, px/s */
+        sway:4+Math.random()*10,           /* amplitude do balanço */
+        swaySpeed:.12+Math.random()*.25,
         phase:Math.random()*Math.PI*2,
-        twinkle:.5+Math.random()*1.1,
-        alpha:desk?.42+Math.random()*.26:.18+Math.random()*.26,
+        twinkle:.3+Math.random()*.6,
+        alpha:desk?.10+Math.random()*.12:.08+Math.random()*.10,
         img:desk
           ?spritesDesk[pick<.32?0:(pick<.78?1:2)]
           :sprites[pick<.55?0:(pick<.82?1:(pick<.937?2:3))]
@@ -414,11 +413,9 @@ document.querySelectorAll('a[href^="#cap"],a[href="#top"]').forEach(function(a){
       m.y-=m.rise*dt;
       if(m.y<-14){m.y=H+14;m.x=Math.random()*W;}
       var x=m.x+Math.sin(t*m.swaySpeed+m.phase)*m.sway;
-      /* desktop: cintilação rasa, a partícula nunca apaga de vez */
-      var a=mqMobile.matches
-        ?m.alpha*(0.72+0.28*Math.sin(t*m.twinkle+m.phase*2))
-        :m.alpha*(0.84+0.16*Math.sin(t*m.twinkle+m.phase*2));
-      var d=m.r*(mqMobile.matches?6:7.6); /* diâmetro do sprite, mais sutil */
+      /* cintilação rasa e lenta: a poeira respira, não pisca */
+      var a=m.alpha*(0.8+0.2*Math.sin(t*m.twinkle+m.phase*2));
+      var d=m.r*(mqMobile.matches?4.5:5); /* diâmetro do sprite: poeira fina */
       ctx.globalAlpha=a;
       ctx.drawImage(m.img,x-d/2,m.y-d/2,d,d);
     }
