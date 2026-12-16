@@ -1,7 +1,5 @@
 import React, { useEffect } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
-import Logo from "@/components/gr/Logo";
+import PoliticaLayout from "@/components/gr/PoliticaLayout";
 
 const SECTIONS = [
   {
@@ -27,32 +25,6 @@ const SECTIONS = [
 ];
 
 export default function PoliticaBiosseguranca() {
-  useEffect(() => {
-    document.body.classList.add("gr-biosport");
-    return () => document.body.classList.remove("gr-biosport");
-  }, []);
-
-  return (
-    <div className="min-h-screen bg-[#1A1A1A] text-white">
-      <div className="max-w-2xl mx-auto px-6 py-12">
-        <Link to="/" className="inline-flex items-center gap-2 text-white/50 hover:text-white text-sm mb-10">
-          <ArrowLeft className="w-4 h-4" />Voltar ao site
-        </Link>
-        <Logo size={56} />
-        <div className="flex items-center gap-2 mt-10 mb-3">
-          <ShieldCheck className="w-4 h-4 text-[#6FA84A]" />
-          <span className="ghost-data">Documento oficial</span>
-        </div>
-        <h1 className="text-white text-4xl font-light tracking-tight mb-10">Política de Biossegurança</h1>
-        <div className="space-y-8">
-          {SECTIONS.map((s) => (
-            <section key={s.title}>
-              <h2 className="text-white text-lg font-medium mb-2">{s.title}</h2>
-              <p className="text-white/60 leading-relaxed">{s.text}</p>
-            </section>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+  useEffect(() => { document.title = "Política de Biossegurança — GR Biosport"; }, []);
+  return <PoliticaLayout title="Política de" titleEm="Biossegurança" sections={SECTIONS} />;
 }

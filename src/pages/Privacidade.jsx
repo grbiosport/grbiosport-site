@@ -1,7 +1,5 @@
 import React, { useEffect } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
-import Logo from "@/components/gr/Logo";
+import PoliticaLayout from "@/components/gr/PoliticaLayout";
 
 const SECTIONS = [
   {
@@ -47,41 +45,13 @@ const SECTIONS = [
 ];
 
 export default function Privacidade() {
-  useEffect(() => {
-    document.body.classList.add("gr-biosport");
-    document.title = "Política de Privacidade — GR Biosport";
-    return () => document.body.classList.remove("gr-biosport");
-  }, []);
-
+  useEffect(() => { document.title = "Política de Privacidade — GR Biosport"; }, []);
   return (
-    <div className="min-h-screen bg-[#1A1A1A] text-white">
-      <div className="max-w-2xl mx-auto px-6 py-12">
-        <Link to="/" className="inline-flex items-center gap-2 text-white/50 hover:text-white text-sm mb-10">
-          <ArrowLeft className="w-4 h-4" />Voltar ao site
-        </Link>
-        <Logo size={56} />
-        <div className="flex items-center gap-2 mt-10 mb-3">
-          <ShieldCheck className="w-4 h-4 text-[#6FA84A]" />
-          <span className="ghost-data">Documento oficial</span>
-        </div>
-        <h1 className="text-white text-4xl font-light tracking-tight mb-3">Política de Privacidade</h1>
-        <p className="text-white/40 text-sm mb-10">Vigente a partir de 15 de dezembro de 2026 · LGPD (Lei nº 13.709/2018)</p>
-        <div className="space-y-8">
-          {SECTIONS.map((s) => (
-            <section key={s.title}>
-              <h2 className="text-white text-lg font-medium mb-2">{s.title}</h2>
-              <p className="text-white/60 leading-relaxed">{s.text}</p>
-            </section>
-          ))}
-        </div>
-        <p className="text-white/40 text-sm mt-12">
-          Dúvidas sobre privacidade? Escreva para{" "}
-          <a href="mailto:grbiosport@gmail.com?subject=Privacidade%20GR%20Biosport" className="text-white/70 hover:text-[#6FA84A] transition-colors">
-            grbiosport@gmail.com
-          </a>
-          .
-        </p>
-      </div>
-    </div>
+    <PoliticaLayout
+      title="Política de" titleEm="Privacidade"
+      subtitle="Vigente a partir de 15 de dezembro de 2026 · LGPD (Lei nº 13.709/2018)"
+      sections={SECTIONS}
+      footer={<p style={{marginTop:"2.4rem"}}>Dúvidas sobre privacidade? Escreva para <a className="mail" href="mailto:grbiosport@gmail.com?subject=Privacidade%20GR%20Biosport">grbiosport@gmail.com</a>.</p>}
+    />
   );
 }
