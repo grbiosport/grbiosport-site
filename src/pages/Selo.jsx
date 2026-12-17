@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 
 import { getHygieneStatus } from "@/components/selo/hygieneStatus";
 import SealInfoDialog from "@/components/selo/SealInfoDialog";
+import Logo from "@/components/gr/Logo";
 import {
   ShieldCheck, ShieldAlert, MapPin, CalendarClock, FlaskConical,
   UserCheck, Leaf, AlertTriangle, Loader2, ArrowLeft,
@@ -212,7 +213,7 @@ export default function Selo() {
         <Link to="/" className="flex items-center gap-2 text-white/60 hover:text-white text-sm transition-colors">
           <ArrowLeft className="w-4 h-4" />Voltar
         </Link>
-        <span className="ghost-data text-[#6FA84A]/70">Validação Oficial</span>
+        <span className="flex items-center gap-2"><Logo size={40} /><span className="ghost-data text-[#6FA84A]/70">Validação Oficial</span></span>
       </header>
 
       <main className="px-5 max-w-2xl mx-auto pb-20">
