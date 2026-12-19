@@ -95,6 +95,20 @@ export default function Campo() {
       if (o.error) throw o.error;
       setOrdens(o.data || []);
       setAcademias(a.data || []);
+      // Restaura onde estava (ex.: volta da camera recarregou a pagina)
+      try {
+        const nav = JSON.parse(localStorage.getItem("gr-campo-nav") || "null");
+        const salva = nav && (o.data || []).find((x) => x.id === nav.ordemId && x.status !== "concluida");
+        if (salva) {
+          const { data: zs } = await supabase.from("zonas").select("*").eq("ordem_id", salva.id).order("linha").order("coluna");
+          setOrdem(salva); setZonas(zs || []);
+          const z = nav.zonaId && (zs || []).find((x) => x.id === nav.zonaId && x.estado !== "desativada");
+          if (z && nav.destino === "zona") {
+            const { data: feitas } = await supabase.from("etapas_zona").select("*").eq("zona_id", z.id).order("feita_em");
+            setZona(z); setEtapasFeitas(feitas || []); setView("zona");
+          } else setView("mapa");
+        }
+      } catch {}
     } catch (e) {
       setErro(`Não foi possível carregar as ordens: ${e.message || e}`);
     } finally { setLoading(false); }
@@ -102,12 +116,20 @@ export default function Campo() {
 
   useEffect(() => { carregarBase(); }, [carregarBase]);
 
+  // A camera do celular pode recarregar a pagina ao voltar (Android).
+  // Guardamos onde o operador estava para restaurar ordem/zona, sem
+  // cair na tela inicial nem perder a ordem em andamento.
+  const salvarNav = (ordemId, zonaId, destino) => {
+    try { localStorage.setItem("gr-campo-nav", JSON.stringify({ ordemId, zonaId: zonaId || null, destino })); } catch {}
+  };
+  const limparNav = () => { try { localStorage.removeItem("gr-campo-nav"); } catch {} };
+
   const abrirOrdem = async (o) => {
     setBusy(true); setErro("");
     try {
       const { data, error } = await supabase.from("zonas").select("*").eq("ordem_id", o.id).order("linha").order("coluna");
       if (error) throw error;
-      setOrdem(o); setZonas(data || []); setView("mapa");
+      setOrdem(o); setZonas(data || []); setView("mapa"); salvarNav(o.id, null, "mapa");
     } catch (e) { setErro(e.message || String(e)); } finally { setBusy(false); }
   };
 
@@ -117,8 +139,9 @@ export default function Campo() {
     return data || [];
   };
 
-  const conferidas = zonas.filter((z) => z.estado === "conferida").length;
-  const progresso = zonas.length ? Math.round((conferidas / zonas.length) * 100) : 0;
+  const zonasAtivas = zonas.filter((z) => z.estado !== "desativada");
+  const conferidas = zonasAtivas.filter((z) => z.estado === "conferida").length;
+  const progresso = zonasAtivas.length ? Math.round((conferidas / zonasAtivas.length) * 100) : 0;
   const pastaAcademia = ordem ? slugify(ordem.academia_nome) : "academia";
 
   return (
@@ -151,8 +174,9 @@ export default function Campo() {
             onCriada={async (o) => { await carregarBase(); await abrirOrdem(o); }} />
         )}
         {view === "mapa" && ordem && (
-          <Mapa ordem={ordem} zonas={zonas} progresso={progresso} conferidas={conferidas} busy={busy}
-            onVoltar={() => { setOrdem(null); setView("hoje"); carregarBase(); }}
+          <Mapa ordem={ordem} zonas={zonas} progresso={progresso} conferidas={conferidas} busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
+            onRecarregar={async () => { await recarregarZonas(ordem.id); }}
+            onVoltar={() => { limparNav(); setOrdem(null); setView("hoje"); carregarBase(); }}
             onIniciar={async () => {
               setBusy(true);
               const { data, error } = await supabase.from("ordens_servico")
@@ -172,11 +196,11 @@ export default function Campo() {
                   .update({ estado: "pendente", etapa_atual: 0, contato_iniciado_em: null, concluida_em: null })
                   .eq("id", z.id).select().single();
                 await recarregarZonas(ordem.id); setBusy(false);
-                if (data) { setZona(data); setEtapasFeitas([]); setView("zona"); }
+                if (data) { setZona(data); setEtapasFeitas([]); setView("zona"); salvarNav(ordem.id, data.id, "zona"); }
                 return;
               }
               const { data } = await supabase.from("etapas_zona").select("*").eq("zona_id", z.id).order("feita_em");
-              setZona(z); setEtapasFeitas(data || []); setView("zona");
+              setZona(z); setEtapasFeitas(data || []); setView("zona"); salvarNav(ordem.id, z.id, "zona");
             }}
             onFechamento={() => setView("fechamento")}
             onRelatorio={() => setView("relatorio")} />
@@ -185,7 +209,7 @@ export default function Campo() {
           <Zona ordem={ordem} zona={zona} etapasFeitas={etapasFeitas} now={now} user={user}
             pasta={`${pastaAcademia}/${ordem.id}/${zona.codigo}`}
             busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
-            onVoltar={async () => { await recarregarZonas(ordem.id); setView("mapa"); }}
+            onVoltar={async () => { await recarregarZonas(ordem.id); setView("mapa"); salvarNav(ordem.id, null, "mapa"); }}
             onAtualizar={async (zNova, feitas) => { setZona(zNova); setEtapasFeitas(feitas); await recarregarZonas(ordem.id); }} />
         )}
         {view === "fechamento" && ordem && (
@@ -194,7 +218,7 @@ export default function Campo() {
             onConcluida={(o) => { setOrdem(o); setAviso("Ordem concluída. Selo atualizado e relatório pronto para imprimir/enviar."); setView("relatorio"); }} />
         )}
         {view === "relatorio" && ordem && (
-          <Relatorio ordem={ordem} zonas={zonas} academias={academias} onVoltar={() => setView("mapa")} setErro={setErro} />
+          <Relatorio ordem={ordem} zonas={zonasAtivas} academias={academias} onVoltar={() => setView("mapa")} setErro={setErro} />
         )}
         {view === "galeria" && (
           <Galeria academias={academias} onVoltar={() => setView("hoje")} setErro={setErro} />
@@ -254,8 +278,27 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   });
   const [superficie, setSuperficie] = useState("Lona/vinil");
   const [metragem, setMetragem] = useState("");
+  const [largura, setLargura] = useState("");
+  const [comprimento, setComprimento] = useState("");
   const [colunas, setColunas] = useState(6);
   const [linhas, setLinhas] = useState(4);
+  const [fora, setFora] = useState(() => new Set()); // celulas sem tatame (formato L/irregular)
+  const colsN = Math.min(26, Math.max(1, Number(colunas) || 1));
+  const linsN = Math.min(30, Math.max(1, Number(linhas) || 1));
+  const largN = Number(String(largura).replace(",", ".")) || 0;
+  const compN = Number(String(comprimento).replace(",", ".")) || 0;
+  // Zona ideal ~3x3 m: nem grande demais para esquecer trecho, nem
+  // pequena demais para virar burocracia de fotos.
+  const sugCols = largN > 0 ? Math.min(26, Math.max(1, Math.ceil(largN / 3))) : null;
+  const sugLins = compN > 0 ? Math.min(30, Math.max(1, Math.ceil(compN / 3))) : null;
+  const aplicarSugestao = () => {
+    if (sugCols) setColunas(sugCols);
+    if (sugLins) setLinhas(sugLins);
+    if (largN > 0 && compN > 0 && !metragem) setMetragem(String(Math.round(largN * compN)));
+    setFora(new Set());
+  };
+  const alternarFora = (codigo) => setFora((f) => { const n = new Set(f); n.has(codigo) ? n.delete(codigo) : n.add(codigo); return n; });
+  const ativasN = colsN * linsN - [...fora].filter((c) => { const col = c.charCodeAt(0) - 64; const lin = Number(c.slice(1)); return col <= colsN && lin <= linsN; }).length;
   const [contatoMin, setContatoMin] = useState(10);
   const [obs, setObs] = useState("");
 
@@ -265,6 +308,7 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
     if (!nome) { setErro("Escolha uma academia existente ou digite o nome da nova."); return; }
     const cols = Math.min(26, Math.max(1, Number(colunas) || 1));
     const lins = Math.min(30, Math.max(1, Number(linhas) || 1));
+    if (ativasN < 1) { setErro("Todas as células estão fora do tatame. Toque numa célula para ativar."); return; }
     setBusy(true); setErro("");
     try {
       const { data: ordem, error } = await supabase.from("ordens_servico").insert({
@@ -281,8 +325,10 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
       if (error) throw error;
       const zonas = [];
       for (let l = 1; l <= lins; l++)
-        for (let c = 1; c <= cols; c++)
-          zonas.push({ ordem_id: ordem.id, codigo: `${String.fromCharCode(64 + c)}${l}`, linha: l, coluna: c, estado: "pendente", etapa_atual: 0 });
+        for (let c = 1; c <= cols; c++) {
+          const codigo = `${String.fromCharCode(64 + c)}${l}`;
+          zonas.push({ ordem_id: ordem.id, codigo, linha: l, coluna: c, estado: fora.has(codigo) ? "desativada" : "pendente", etapa_atual: 0 });
+        }
       const { error: ez } = await supabase.from("zonas").insert(zonas);
       if (ez) throw ez;
       await onCriada(ordem);
@@ -313,8 +359,12 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
             <select className={inputCls} value={superficie} onChange={(e) => setSuperficie(e.target.value)}>
               {SUPERFICIES.map((s) => <option key={s}>{s}</option>)}
             </select></div>
+          <div><label className={labelCls}>Largura do tatame (m)</label>
+            <input type="number" inputMode="decimal" min="0" className={inputCls} value={largura} onChange={(e) => setLargura(e.target.value)} placeholder="Ex.: 12" /></div>
+          <div><label className={labelCls}>Comprimento do tatame (m)</label>
+            <input type="number" inputMode="decimal" min="0" className={inputCls} value={comprimento} onChange={(e) => setComprimento(e.target.value)} placeholder="Ex.: 8" /></div>
           <div><label className={labelCls}>Metragem (m²)</label>
-            <input type="number" inputMode="decimal" min="0" className={inputCls} value={metragem} onChange={(e) => setMetragem(e.target.value)} placeholder="Ex.: 120" /></div>
+            <input type="number" inputMode="decimal" min="0" className={inputCls} value={metragem} onChange={(e) => setMetragem(e.target.value)} placeholder={largN && compN ? String(Math.round(largN * compN)) : "Ex.: 120"} /></div>
           <div><label className={labelCls}>Tempo de contato (minutos)</label>
             <input type="number" inputMode="numeric" min="0" className={inputCls} value={contatoMin} onChange={(e) => setContatoMin(e.target.value)} /></div>
           <div><label className={labelCls}>Colunas da grade (A, B, C…)</label>
@@ -322,7 +372,27 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
           <div><label className={labelCls}>Linhas da grade (1, 2, 3…)</label>
             <input type="number" inputMode="numeric" min="1" max="30" className={inputCls} value={linhas} onChange={(e) => setLinhas(e.target.value)} /></div>
         </div>
-        <p className="text-sm text-[#4A6B52]">Grade de {Math.min(26, Math.max(1, Number(colunas) || 1))}×{Math.min(30, Math.max(1, Number(linhas) || 1))} = <b>{Math.min(26, Math.max(1, Number(colunas) || 1)) * Math.min(30, Math.max(1, Number(linhas) || 1))} zonas</b> (A1, B1, …). Ajuste ao tamanho real do tatame.</p>
+        {(sugCols || sugLins) && (
+          <div className="rounded-2xl bg-[#E7F4E4] border border-[#2E7D32]/25 px-4 py-3 text-sm text-[#1B3A1F]">
+            <p>Para {largN || "?"}×{compN || "?"} m, sugerimos <b>{sugCols || colsN} colunas × {sugLins || linsN} linhas</b>{largN && compN ? <> — cada zona com cerca de <b>{(largN / (sugCols || colsN)).toFixed(1).replace(".", ",")}×{(compN / (sugLins || linsN)).toFixed(1).replace(".", ",")} m</b></> : null}. Zona de ~3×3 m é o equilíbrio: cobre sem esquecer trecho e sem foto demais.</p>
+            <button type="button" onClick={aplicarSugestao} className="mt-2 font-bold text-[#2E7D32] underline underline-offset-2">Usar grade sugerida</button>
+          </div>
+        )}
+        <div>
+          <p className="text-sm text-[#4A6B52] mb-2">Grade de {colsN}×{linsN} = <b>{ativasN} zonas ativas</b> (A1, B1, …). <b>Tatame em L ou irregular?</b> Toque nas células onde <b>não há tatame</b> para tirar do mapa — elas ficam fora do progresso. Toque de novo para voltar.</p>
+          <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${colsN}, minmax(0,1fr))` }}>
+            {Array.from({ length: linsN }, (_, li) => Array.from({ length: colsN }, (_, ci) => {
+              const codigo = `${String.fromCharCode(65 + ci)}${li + 1}`;
+              const off = fora.has(codigo);
+              return (
+                <button type="button" key={codigo} onClick={() => alternarFora(codigo)} aria-label={`Célula ${codigo} ${off ? "fora do tatame" : "ativa"}`}
+                  className={`aspect-square min-h-[44px] rounded-xl border font-bold text-sm flex items-center justify-center active:scale-95 transition ${off ? "bg-transparent border-dashed border-[#7A9B82]/50 text-[#7A9B82] line-through opacity-50" : "bg-white border-[#2E7D32]/30 text-[#33513A]"}`}>
+                  {off ? "✕" : codigo}
+                </button>
+              );
+            }))}
+          </div>
+        </div>
         <div><label className={labelCls}>Observações (opcional)</label>
           <textarea className={`${inputCls} min-h-[84px]`} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Acesso, horário, responsável no local…" /></div>
         <button className={btnVerde} disabled={busy} onClick={criar}>
@@ -333,12 +403,25 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   );
 }
 
-function Mapa({ ordem, zonas, progresso, conferidas, busy, onVoltar, onIniciar, onZona, onFechamento, onRelatorio }) {
+function Mapa({ ordem, zonas, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onVoltar, onIniciar, onZona, onFechamento, onRelatorio }) {
+  const [editandoFormato, setEditandoFormato] = useState(false);
   const cols = ordem.colunas || Math.max(1, ...zonas.map((z) => z.coluna || 1));
+  const ativas = zonas.filter((z) => z.estado !== "desativada").length;
   const cor = (z) =>
-    z.estado === "conferida" ? "bg-[#2E7D32] text-white border-[#2E7D32]"
+    z.estado === "desativada" ? "bg-transparent border-dashed border-[#7A9B82]/50 text-[#7A9B82] opacity-50"
+    : z.estado === "conferida" ? "bg-[#2E7D32] text-white border-[#2E7D32]"
     : (z.etapa_atual || 0) > 0 ? "bg-amber-200 text-amber-950 border-amber-300"
     : "bg-white text-[#4A6B52] border-[#2E7D32]/20";
+  const tocarZona = async (z) => {
+    if (!editandoFormato) { if (z.estado !== "desativada") onZona(z); return; }
+    if (z.estado === "conferida" || (z.etapa_atual || 0) > 0) { setErro(`Zona ${z.codigo} já tem serviço registrado — não dá para tirar do mapa.`); return; }
+    setBusy(true); setErro("");
+    const novo = z.estado === "desativada" ? "pendente" : "desativada";
+    const { error } = await supabase.from("zonas").update({ estado: novo }).eq("id", z.id);
+    setBusy(false);
+    if (error) setErro(error.message);
+    else { setAviso(novo === "desativada" ? `Zona ${z.codigo} fora do mapa (sem tatame ali).` : `Zona ${z.codigo} de volta ao mapa.`); await onRecarregar(); }
+  };
   return (
     <section>
       <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Ordens</button>
@@ -348,7 +431,7 @@ function Mapa({ ordem, zonas, progresso, conferidas, busy, onVoltar, onIniciar, 
         <div className="mt-4 h-4 rounded-full bg-[#DCEBDA] overflow-hidden" role="progressbar" aria-valuenow={progresso} aria-valuemin={0} aria-valuemax={100}>
           <div className="h-full bg-[#2E7D32] transition-all" style={{ width: `${progresso}%` }} />
         </div>
-        <p className="text-sm font-semibold mt-2">{progresso}% concluído · {conferidas}/{zonas.length} zonas conferidas</p>
+        <p className="text-sm font-semibold mt-2">{progresso}% concluído · {conferidas}/{ativas} zonas conferidas{zonas.length > ativas ? ` · ${zonas.length - ativas} fora do tatame` : ""}</p>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#4A6B52] mt-2">
           <span><i className="inline-block w-3 h-3 rounded bg-white border border-[#2E7D32]/30 align-middle mr-1" />pendente</span>
           <span><i className="inline-block w-3 h-3 rounded bg-amber-200 align-middle mr-1" />em andamento</span>
@@ -357,16 +440,23 @@ function Mapa({ ordem, zonas, progresso, conferidas, busy, onVoltar, onIniciar, 
 
         <div className="grid gap-1.5 sm:gap-2 mt-5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
           {zonas.map((z) => (
-            <button key={z.id} disabled={busy} onClick={() => onZona(z)}
+            <button key={z.id} disabled={busy} onClick={() => tocarZona(z)}
               className={`aspect-square min-h-[48px] rounded-xl border font-bold text-sm sm:text-base flex flex-col items-center justify-center ${cor(z)} active:scale-95 transition`}
               aria-label={`Zona ${z.codigo}, ${z.estado}`}>
-              {z.codigo}
+              {z.estado === "desativada" ? "✕" : z.codigo}
               {z.estado === "conferida" ? <Lock className="w-3.5 h-3.5" /> : (z.etapa_atual || 0) > 0 ? <span className="text-[10px] font-semibold">{z.etapa_atual}/7</span> : null}
             </button>
           ))}
         </div>
 
+        {editandoFormato && <p className="text-sm text-[#33513A] bg-[#E7F4E4] border border-[#2E7D32]/25 rounded-2xl px-4 py-3 mt-4">Editando formato: toque nas células onde <b>não há tatame</b> (pedaço menor do L, pilar, porta) para tirar do mapa. Toque de novo para voltar. Zona já trabalhada não sai.</p>}
         <div className="grid gap-3 mt-6">
+          {ordem.status !== "concluida" && (
+            <button className={btnClaro} disabled={busy} onClick={() => setEditandoFormato((v) => !v)}>
+              {editandoFormato ? <Check className="w-5 h-5" /> : <ClipboardList className="w-5 h-5" />}
+              {editandoFormato ? "Pronto — formato salvo" : "Editar formato (tatame em L / irregular)"}
+            </button>
+          )}
           {ordem.status === "agendada" && (
             <button className={btnVerde} disabled={busy} onClick={onIniciar}><MapPin className="w-5 h-5" /> Cheguei — iniciar serviço</button>
           )}
@@ -395,19 +485,23 @@ function Zona({ ordem, zona, etapasFeitas, now, user, pasta, busy, setBusy, setE
     ? Math.max(0, contatoSeg - Math.floor((now - new Date(zona.contato_iniciado_em).getTime()) / 1000))
     : null;
 
-  const concluirEtapa = async (idx) => {
+  const concluirEtapa = async (idx, fileParam) => {
     const etapa = ETAPAS[idx];
     if (idx !== atual) return;
     if (etapa.key === "excesso" && contatoRestante > 0) {
       setErro(`Tempo de contato ainda correndo: faltam ${mmss(contatoRestante)}. A remoção do excesso libera ao zerar.`);
       return;
     }
-    const file = arquivos[idx];
+    const file = fileParam || arquivos[idx];
     if (etapa.foto && !file) { setErro(`Etapa “${etapa.titulo}” exige foto. Tire a foto para concluir.`); return; }
     setBusy(true); setErro("");
     try {
       let fotoPath = null;
-      if (file) {
+      // Idempotencia: se a etapa ja foi gravada (ex.: pagina recarregou
+      // no meio), nao duplica foto nem etapa — so avanca o ponteiro.
+      const { data: jaFeita } = await supabase.from("etapas_zona").select("*").eq("zona_id", zona.id).eq("etapa", etapa.key).maybeSingle();
+      if (jaFeita) fotoPath = jaFeita.foto_url;
+      else if (file) {
         const { blob, antes, depois } = await comprimirFoto(file);
         fotoPath = `${pasta}/${etapa.key}-${Date.now()}.jpg`;
         const { error: upErr } = await supabase.storage.from(BUCKET).upload(fotoPath, blob, { contentType: "image/jpeg", upsert: false });
@@ -418,9 +512,9 @@ function Zona({ ordem, zona, etapasFeitas, now, user, pasta, busy, setBusy, setE
         });
         if (fErr) throw fErr;
       }
-      const { error: eErr } = await supabase.from("etapas_zona").insert({
+      const { error: eErr } = await supabase.from("etapas_zona").upsert({
         zona_id: zona.id, etapa: etapa.key, feita_em: new Date().toISOString(), feita_por: user?.email || null, foto_url: fotoPath,
-      });
+      }, { onConflict: "zona_id,etapa" });
       if (eErr) throw eErr;
       const patch = { etapa_atual: idx + 1, estado: idx === 6 ? "conferida" : "em_andamento" };
       if (etapa.key === "desinfeccao") patch.contato_iniciado_em = new Date().toISOString();
@@ -465,9 +559,9 @@ function Zona({ ordem, zona, etapasFeitas, now, user, pasta, busy, setBusy, setE
                     <div className="grid gap-2.5 mt-3">
                       {etapa.foto && (
                         <label className={`${btnClaro} cursor-pointer`}>
-                          <Camera className="w-5 h-5" /> {arquivos[idx] ? `Foto pronta (${fmtKB(arquivos[idx].size)}) — trocar` : "Tirar foto"}
+                          <Camera className="w-5 h-5" /> {busy ? "Enviando foto…" : arquivos[idx] ? `Foto pronta (${fmtKB(arquivos[idx].size)}) — trocar` : "Tirar foto e concluir etapa"}
                           <input type="file" accept="image/*" capture="environment" className="hidden"
-                            onChange={(e) => setArquivos((a) => ({ ...a, [idx]: e.target.files?.[0] || null }))} />
+                            onChange={(e) => { const f = e.target.files?.[0]; if (f) { setArquivos((a) => ({ ...a, [idx]: f })); concluirEtapa(idx, f); } e.target.value = ""; }} />
                         </label>
                       )}
                       <button className={btnVerde} disabled={busy || bloqueadaContato || (etapa.foto && !arquivos[idx])} onClick={() => concluirEtapa(idx)}>
