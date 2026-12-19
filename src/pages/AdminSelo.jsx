@@ -185,9 +185,12 @@ export default function AdminSelo() {
               <p className="hidden sm:block text-white/40 text-xs whitespace-nowrap">GR Biosport · Selos e QR Code</p>
             </div>
           </div>
-          <Button onClick={openNew} className="shrink-0 rounded-full px-2.5 sm:px-4 h-9 sm:h-10 text-xs sm:text-sm whitespace-nowrap bg-[#4D7C33] hover:bg-[#6FA84A] text-white">
-            <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1 sm:mr-2" />Nova Academia
-          </Button>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Link to="/campo" className="rounded-full px-2.5 sm:px-4 h-9 sm:h-10 text-xs sm:text-sm whitespace-nowrap font-semibold bg-white/10 hover:bg-white/20 border border-[#6FA84A]/50 text-white inline-flex items-center">GR Campo</Link>
+            <Button onClick={openNew} className="rounded-full px-2.5 sm:px-4 h-9 sm:h-10 text-xs sm:text-sm whitespace-nowrap bg-[#4D7C33] hover:bg-[#6FA84A] text-white">
+              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1 sm:mr-2" />Nova Academia
+            </Button>
+          </div>
         </div>
       </header>
 

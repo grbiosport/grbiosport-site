@@ -1,0 +1,759 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { supabase } from "@/lib/supabaseClient";
+import { useAuth } from "@/lib/AuthContext";
+import Logo from "@/components/gr/Logo";
+import {
+  ArrowLeft, Camera, Check, ChevronRight, ClipboardList, Clock, Images,
+  Loader2, Lock, MapPin, Plus, Printer, Share2, Timer,
+} from "lucide-react";
+
+// GR Campo — módulo de campo do operador (MVP).
+// Método genérico: nenhuma marca, produto, diluição ou vapor aparece aqui
+// nem no relatório do cliente. Superfície padrão: lona/vinil.
+
+const ETAPAS = [
+  { key: "aspiracao", titulo: "Aspiração seca", foto: "antes", fotoLabel: "Foto antes (obrigatória)" },
+  { key: "pre_limpeza", titulo: "Pré-limpeza de baixa umidade — frestas, emendas e bordas" },
+  { key: "extracao", titulo: "Extração", foto: "durante", fotoLabel: "Foto da extração (obrigatória)" },
+  { key: "desinfeccao", titulo: "Desinfecção — inicia o tempo de contato" },
+  { key: "excesso", titulo: "Remoção do excesso" },
+  { key: "secagem", titulo: "Secagem ventilada" },
+  { key: "conferencia", titulo: "Conferência", foto: "depois", fotoLabel: "Foto depois (obrigatória)" },
+];
+const SUPERFICIES = ["Lona/vinil", "EVA", "Piso vinílico", "Madeira", "Borracha", "Outro"];
+const BUCKET = "fotos-servico";
+
+const slugify = (s) =>
+  String(s || "academia").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "academia";
+const fmtData = (v) => {
+  if (!v) return "—";
+  const d = new Date(v);
+  return isNaN(d) ? "—" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+};
+const fmtKB = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+const mmss = (seg) => `${String(Math.floor(seg / 60)).padStart(2, "0")}:${String(seg % 60).padStart(2, "0")}`;
+
+// Compressão no aparelho: máximo 1600px no lado maior, JPEG ~0.82.
+// O original pesado nunca sobe para o Storage.
+async function comprimirFoto(file) {
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) return { blob: file, antes: file.size, depois: file.size };
+  const escala = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * escala);
+  canvas.height = Math.round(bmp.height * escala);
+  canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.82));
+  if (!blob || blob.size >= file.size) return { blob: file, antes: file.size, depois: file.size };
+  return { blob, antes: file.size, depois: blob.size };
+}
+
+async function signedUrl(path) {
+  if (!path) return null;
+  if (/^https?:\/\//.test(path)) return path;
+  const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, 3600);
+  return data?.signedUrl || null;
+}
+
+const btnGrande = "w-full min-h-[56px] rounded-2xl font-semibold text-base flex items-center justify-center gap-2 px-4 py-3 transition active:scale-[0.99]";
+const btnVerde = `${btnGrande} bg-[#2E7D32] hover:bg-[#35913B] text-white shadow-[0_10px_24px_rgba(46,125,50,.28)] disabled:opacity-40 disabled:shadow-none`;
+const btnClaro = `${btnGrande} bg-white/80 hover:bg-white text-[#1B3A1F] border border-[#2E7D32]/25 disabled:opacity-40`;
+const card = "bg-white/75 backdrop-blur-xl border border-white shadow-[0_18px_44px_rgba(27,58,31,.10)] rounded-3xl p-4 sm:p-5";
+const inputCls = "w-full min-h-[52px] rounded-2xl border border-[#2E7D32]/25 bg-white px-4 py-3 text-base text-[#14261A] focus:outline-none focus:border-[#2E7D32]";
+const labelCls = "block text-sm font-semibold text-[#33513A] mb-1.5";
+
+export default function Campo() {
+  const { user } = useAuth();
+  const [view, setView] = useState("hoje"); // hoje | nova | mapa | zona | fechamento | relatorio | galeria
+  const [ordens, setOrdens] = useState([]);
+  const [academias, setAcademias] = useState([]);
+  const [ordem, setOrdem] = useState(null);
+  const [zonas, setZonas] = useState([]);
+  const [zona, setZona] = useState(null);
+  const [etapasFeitas, setEtapasFeitas] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const carregarBase = useCallback(async () => {
+    if (!supabase) { setErro("Supabase não configurado neste ambiente."); setLoading(false); return; }
+    setLoading(true);
+    try {
+      const [o, a] = await Promise.all([
+        supabase.from("ordens_servico").select("*").order("data_agendada", { ascending: false }).limit(60),
+        supabase.from("academias").select("id,nome,slug,bairro").order("nome"),
+      ]);
+      if (o.error) throw o.error;
+      setOrdens(o.data || []);
+      setAcademias(a.data || []);
+    } catch (e) {
+      setErro(`Não foi possível carregar as ordens: ${e.message || e}`);
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { carregarBase(); }, [carregarBase]);
+
+  const abrirOrdem = async (o) => {
+    setBusy(true); setErro("");
+    try {
+      const { data, error } = await supabase.from("zonas").select("*").eq("ordem_id", o.id).order("linha").order("coluna");
+      if (error) throw error;
+      setOrdem(o); setZonas(data || []); setView("mapa");
+    } catch (e) { setErro(e.message || String(e)); } finally { setBusy(false); }
+  };
+
+  const recarregarZonas = async (ordemId) => {
+    const { data } = await supabase.from("zonas").select("*").eq("ordem_id", ordemId).order("linha").order("coluna");
+    setZonas(data || []);
+    return data || [];
+  };
+
+  const conferidas = zonas.filter((z) => z.estado === "conferida").length;
+  const progresso = zonas.length ? Math.round((conferidas / zonas.length) * 100) : 0;
+  const pastaAcademia = ordem ? slugify(ordem.academia_nome) : "academia";
+
+  return (
+    <div className="min-h-screen text-[#14261A]" style={{ background: "radial-gradient(60rem 34rem at 85% -10%, rgba(111,168,74,.30), transparent 60%), radial-gradient(48rem 30rem at -10% 110%, rgba(77,124,51,.20), transparent 60%), linear-gradient(180deg,#F4F9F1 0%,#EAF3E6 55%,#E2EFE0 100%)", fontFamily: "'Archivo',system-ui,sans-serif" }}>
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@1,600&display=swap');
+        @media print { .no-print{display:none!important} body{background:#fff!important} .print-area{box-shadow:none!important;border:none!important;background:#fff!important} }`}</style>
+
+      <header className="no-print sticky top-3 z-20 max-w-3xl mx-3 sm:mx-auto rounded-full bg-white/70 backdrop-blur-xl border border-white shadow-[0_14px_36px_rgba(27,58,31,.14)] px-3 sm:px-5 py-2.5 flex items-center gap-3">
+        <Logo size={40} />
+        <div className="min-w-0 flex-1">
+          <h1 className="font-extrabold tracking-tight leading-tight text-[17px]">GR Campo</h1>
+          <p className="text-xs text-[#4A6B52] leading-tight truncate">GR BioSport · {ordem && view !== "hoje" ? ordem.academia_nome : "ordens de serviço"}</p>
+        </div>
+        <Link to="/admin/selos" className="shrink-0 text-sm font-semibold text-[#2E7D32] px-3 py-2 rounded-full bg-[#2E7D32]/10">Painel</Link>
+      </header>
+
+      <main className="max-w-3xl mx-auto px-4 pt-6 pb-16">
+        {erro && <div className="no-print mb-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 text-sm">{erro}</div>}
+        {aviso && <div className="no-print mb-4 rounded-2xl bg-[#E7F4E4] border border-[#2E7D32]/30 text-[#1B4D22] px-4 py-3 text-sm">{aviso}</div>}
+
+        {view === "hoje" && (
+          <Hoje ordens={ordens} loading={loading} busy={busy}
+            onNova={() => { setErro(""); setView("nova"); }}
+            onGaleria={() => setView("galeria")}
+            onAbrir={abrirOrdem} />
+        )}
+        {view === "nova" && (
+          <NovaOrdem academias={academias} busy={busy} setBusy={setBusy} setErro={setErro}
+            onVoltar={() => setView("hoje")}
+            onCriada={async (o) => { await carregarBase(); await abrirOrdem(o); }} />
+        )}
+        {view === "mapa" && ordem && (
+          <Mapa ordem={ordem} zonas={zonas} progresso={progresso} conferidas={conferidas} busy={busy}
+            onVoltar={() => { setOrdem(null); setView("hoje"); carregarBase(); }}
+            onIniciar={async () => {
+              setBusy(true);
+              const { data, error } = await supabase.from("ordens_servico")
+                .update({ status: "em_andamento", iniciada_em: ordem.iniciada_em || new Date().toISOString() })
+                .eq("id", ordem.id).select().single();
+              setBusy(false);
+              if (error) setErro(error.message); else setOrdem(data);
+            }}
+            onZona={async (z) => {
+              if (z.estado === "conferida") {
+                if (ordem.status === "concluida") { setAviso(`Zona ${z.codigo} conferida e travada — ordem já concluída.`); return; }
+                if (!window.confirm(`Zona ${z.codigo} já está conferida e travada. Reabrir apaga o checklist dela. Tem certeza?`)) return;
+                setBusy(true);
+                await supabase.from("etapas_zona").delete().eq("zona_id", z.id);
+                await supabase.from("fotos_servico").delete().eq("zona_id", z.id);
+                const { data } = await supabase.from("zonas")
+                  .update({ estado: "pendente", etapa_atual: 0, contato_iniciado_em: null, concluida_em: null })
+                  .eq("id", z.id).select().single();
+                await recarregarZonas(ordem.id); setBusy(false);
+                if (data) { setZona(data); setEtapasFeitas([]); setView("zona"); }
+                return;
+              }
+              const { data } = await supabase.from("etapas_zona").select("*").eq("zona_id", z.id).order("feita_em");
+              setZona(z); setEtapasFeitas(data || []); setView("zona");
+            }}
+            onFechamento={() => setView("fechamento")}
+            onRelatorio={() => setView("relatorio")} />
+        )}
+        {view === "zona" && ordem && zona && (
+          <Zona ordem={ordem} zona={zona} etapasFeitas={etapasFeitas} now={now} user={user}
+            pasta={`${pastaAcademia}/${ordem.id}/${zona.codigo}`}
+            busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
+            onVoltar={async () => { await recarregarZonas(ordem.id); setView("mapa"); }}
+            onAtualizar={async (zNova, feitas) => { setZona(zNova); setEtapasFeitas(feitas); await recarregarZonas(ordem.id); }} />
+        )}
+        {view === "fechamento" && ordem && (
+          <Fechamento ordem={ordem} pasta={`${pastaAcademia}/${ordem.id}`} busy={busy} setBusy={setBusy} setErro={setErro}
+            onVoltar={() => setView("mapa")}
+            onConcluida={(o) => { setOrdem(o); setAviso("Ordem concluída. Selo atualizado e relatório pronto para imprimir/enviar."); setView("relatorio"); }} />
+        )}
+        {view === "relatorio" && ordem && (
+          <Relatorio ordem={ordem} zonas={zonas} academias={academias} onVoltar={() => setView("mapa")} setErro={setErro} />
+        )}
+        {view === "galeria" && (
+          <Galeria academias={academias} onVoltar={() => setView("hoje")} setErro={setErro} />
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Hoje({ ordens, loading, busy, onNova, onGaleria, onAbrir }) {
+  const hoje = new Date().toDateString();
+  const statusLabel = { agendada: "Agendada", em_andamento: "Em andamento", concluida: "Concluída", cancelada: "Cancelada" };
+  return (
+    <section>
+      <h2 className="text-2xl font-extrabold tracking-tight mb-1">Hoje e próximas</h2>
+      <p className="text-[#4A6B52] text-sm mb-5">Toque numa ordem para abrir o mapa de zonas. Zona verde é zona feita — não repete.</p>
+      <div className="grid sm:grid-cols-2 gap-3 mb-6">
+        <button className={btnVerde} onClick={onNova}><Plus className="w-5 h-5" /> Nova ordem</button>
+        <button className={btnClaro} onClick={onGaleria}><Images className="w-5 h-5" /> Banco de fotos antes/depois</button>
+      </div>
+      {loading ? (
+        <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 text-[#2E7D32] animate-spin" /></div>
+      ) : ordens.length === 0 ? (
+        <div className={`${card} text-center text-[#4A6B52]`}>Nenhuma ordem ainda. Crie a primeira em “Nova ordem”.</div>
+      ) : (
+        <div className="grid gap-3">
+          {ordens.map((o) => (
+            <button key={o.id} disabled={busy} onClick={() => onAbrir(o)} className={`${card} text-left w-full active:scale-[0.99] transition`}>
+              <div className="flex items-start gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-lg leading-tight truncate">{o.academia_nome}</p>
+                  <p className="text-sm text-[#4A6B52] mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                    <span className="inline-flex items-center gap-1"><Clock className="w-4 h-4" />{fmtData(o.data_agendada)}{o.data_agendada && new Date(o.data_agendada).toDateString() === hoje ? " · hoje" : ""}</span>
+                    <span>{o.superficie || "Lona/vinil"}{o.metragem_m2 ? ` · ${o.metragem_m2} m²` : ""}</span>
+                    <span>Grade {o.colunas}×{o.linhas}</span>
+                  </p>
+                </div>
+                <span className={`shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${o.status === "concluida" ? "bg-[#2E7D32] text-white" : o.status === "em_andamento" ? "bg-amber-100 text-amber-900" : "bg-[#2E7D32]/10 text-[#1B4D22]"}`}>
+                  {statusLabel[o.status] || o.status}
+                </span>
+                <ChevronRight className="w-5 h-5 text-[#7A9B82] shrink-0 mt-1" />
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
+  const [academiaId, setAcademiaId] = useState("");
+  const [nomeNovo, setNomeNovo] = useState("");
+  const [data, setData] = useState(() => {
+    const d = new Date(); const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
+  const [superficie, setSuperficie] = useState("Lona/vinil");
+  const [metragem, setMetragem] = useState("");
+  const [colunas, setColunas] = useState(6);
+  const [linhas, setLinhas] = useState(4);
+  const [contatoMin, setContatoMin] = useState(10);
+  const [obs, setObs] = useState("");
+
+  const criar = async () => {
+    const academia = academias.find((a) => String(a.id) === String(academiaId));
+    const nome = academia?.nome || nomeNovo.trim();
+    if (!nome) { setErro("Escolha uma academia existente ou digite o nome da nova."); return; }
+    const cols = Math.min(26, Math.max(1, Number(colunas) || 1));
+    const lins = Math.min(30, Math.max(1, Number(linhas) || 1));
+    setBusy(true); setErro("");
+    try {
+      const { data: ordem, error } = await supabase.from("ordens_servico").insert({
+        academia_id: academia?.id || null,
+        academia_nome: nome,
+        data_agendada: data ? new Date(data).toISOString() : new Date().toISOString(),
+        status: "agendada",
+        superficie,
+        metragem_m2: metragem ? Number(metragem) : null,
+        colunas: cols, linhas: lins,
+        contato_minimo_seg: Math.max(0, Math.round((Number(contatoMin) || 0) * 60)),
+        observacoes: obs.trim() || null,
+      }).select().single();
+      if (error) throw error;
+      const zonas = [];
+      for (let l = 1; l <= lins; l++)
+        for (let c = 1; c <= cols; c++)
+          zonas.push({ ordem_id: ordem.id, codigo: `${String.fromCharCode(64 + c)}${l}`, linha: l, coluna: c, estado: "pendente", etapa_atual: 0 });
+      const { error: ez } = await supabase.from("zonas").insert(zonas);
+      if (ez) throw ez;
+      await onCriada(ordem);
+    } catch (e) { setErro(`Não foi possível criar a ordem: ${e.message || e}`); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <section className={card}>
+      <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Voltar</button>
+      <h2 className="text-2xl font-extrabold tracking-tight mb-5">Nova ordem de serviço</h2>
+      <div className="grid gap-4">
+        <div>
+          <label className={labelCls}>Academia já cadastrada</label>
+          <select className={inputCls} value={academiaId} onChange={(e) => setAcademiaId(e.target.value)}>
+            <option value="">— escolher (ou digitar nome novo abaixo) —</option>
+            {academias.map((a) => <option key={a.id} value={a.id}>{a.nome}{a.bairro ? ` · ${a.bairro}` : ""}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={labelCls}>Ou nome da academia (nova / demonstração)</label>
+          <input className={inputCls} value={nomeNovo} onChange={(e) => setNomeNovo(e.target.value)} placeholder="Ex.: Academia Exemplo" disabled={Boolean(academiaId)} />
+        </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div><label className={labelCls}>Data e hora</label>
+            <input type="datetime-local" className={inputCls} value={data} onChange={(e) => setData(e.target.value)} /></div>
+          <div><label className={labelCls}>Superfície</label>
+            <select className={inputCls} value={superficie} onChange={(e) => setSuperficie(e.target.value)}>
+              {SUPERFICIES.map((s) => <option key={s}>{s}</option>)}
+            </select></div>
+          <div><label className={labelCls}>Metragem (m²)</label>
+            <input type="number" inputMode="decimal" min="0" className={inputCls} value={metragem} onChange={(e) => setMetragem(e.target.value)} placeholder="Ex.: 120" /></div>
+          <div><label className={labelCls}>Tempo de contato (minutos)</label>
+            <input type="number" inputMode="numeric" min="0" className={inputCls} value={contatoMin} onChange={(e) => setContatoMin(e.target.value)} /></div>
+          <div><label className={labelCls}>Colunas da grade (A, B, C…)</label>
+            <input type="number" inputMode="numeric" min="1" max="26" className={inputCls} value={colunas} onChange={(e) => setColunas(e.target.value)} /></div>
+          <div><label className={labelCls}>Linhas da grade (1, 2, 3…)</label>
+            <input type="number" inputMode="numeric" min="1" max="30" className={inputCls} value={linhas} onChange={(e) => setLinhas(e.target.value)} /></div>
+        </div>
+        <p className="text-sm text-[#4A6B52]">Grade de {Math.min(26, Math.max(1, Number(colunas) || 1))}×{Math.min(30, Math.max(1, Number(linhas) || 1))} = <b>{Math.min(26, Math.max(1, Number(colunas) || 1)) * Math.min(30, Math.max(1, Number(linhas) || 1))} zonas</b> (A1, B1, …). Ajuste ao tamanho real do tatame.</p>
+        <div><label className={labelCls}>Observações (opcional)</label>
+          <textarea className={`${inputCls} min-h-[84px]`} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Acesso, horário, responsável no local…" /></div>
+        <button className={btnVerde} disabled={busy} onClick={criar}>
+          {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <ClipboardList className="w-5 h-5" />} Criar ordem e gerar mapa
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Mapa({ ordem, zonas, progresso, conferidas, busy, onVoltar, onIniciar, onZona, onFechamento, onRelatorio }) {
+  const cols = ordem.colunas || Math.max(1, ...zonas.map((z) => z.coluna || 1));
+  const cor = (z) =>
+    z.estado === "conferida" ? "bg-[#2E7D32] text-white border-[#2E7D32]"
+    : (z.etapa_atual || 0) > 0 ? "bg-amber-200 text-amber-950 border-amber-300"
+    : "bg-white text-[#4A6B52] border-[#2E7D32]/20";
+  return (
+    <section>
+      <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Ordens</button>
+      <div className={card}>
+        <h2 className="text-2xl font-extrabold tracking-tight">{ordem.academia_nome}</h2>
+        <p className="text-sm text-[#4A6B52] mt-1">{fmtData(ordem.data_agendada)} · {ordem.superficie || "Lona/vinil"}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · contato mínimo {Math.round((ordem.contato_minimo_seg || 600) / 60)} min</p>
+        <div className="mt-4 h-4 rounded-full bg-[#DCEBDA] overflow-hidden" role="progressbar" aria-valuenow={progresso} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full bg-[#2E7D32] transition-all" style={{ width: `${progresso}%` }} />
+        </div>
+        <p className="text-sm font-semibold mt-2">{progresso}% concluído · {conferidas}/{zonas.length} zonas conferidas</p>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#4A6B52] mt-2">
+          <span><i className="inline-block w-3 h-3 rounded bg-white border border-[#2E7D32]/30 align-middle mr-1" />pendente</span>
+          <span><i className="inline-block w-3 h-3 rounded bg-amber-200 align-middle mr-1" />em andamento</span>
+          <span><i className="inline-block w-3 h-3 rounded bg-[#2E7D32] align-middle mr-1" />conferida (travada)</span>
+        </div>
+
+        <div className="grid gap-1.5 sm:gap-2 mt-5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
+          {zonas.map((z) => (
+            <button key={z.id} disabled={busy} onClick={() => onZona(z)}
+              className={`aspect-square min-h-[48px] rounded-xl border font-bold text-sm sm:text-base flex flex-col items-center justify-center ${cor(z)} active:scale-95 transition`}
+              aria-label={`Zona ${z.codigo}, ${z.estado}`}>
+              {z.codigo}
+              {z.estado === "conferida" ? <Lock className="w-3.5 h-3.5" /> : (z.etapa_atual || 0) > 0 ? <span className="text-[10px] font-semibold">{z.etapa_atual}/7</span> : null}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid gap-3 mt-6">
+          {ordem.status === "agendada" && (
+            <button className={btnVerde} disabled={busy} onClick={onIniciar}><MapPin className="w-5 h-5" /> Cheguei — iniciar serviço</button>
+          )}
+          {progresso === 100 && ordem.status !== "concluida" && (
+            <button className={btnVerde} onClick={onFechamento}><Check className="w-5 h-5" /> Mapa 100% — fechamento e assinatura</button>
+          )}
+          {progresso < 100 && ordem.status !== "concluida" && (
+            <p className="text-center text-sm text-[#4A6B52]">O fechamento libera com 100% das zonas conferidas.</p>
+          )}
+          {ordem.status === "concluida" && (
+            <button className={btnVerde} onClick={onRelatorio}><Printer className="w-5 h-5" /> Ver relatório</button>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Zona({ ordem, zona, etapasFeitas, now, user, pasta, busy, setBusy, setErro, setAviso, onVoltar, onAtualizar }) {
+  const [arquivos, setArquivos] = useState({}); // etapaIdx -> File
+  const [tamanhos, setTamanhos] = useState({});
+  const feitaKeys = new Set(etapasFeitas.map((e) => e.etapa));
+  const atual = zona.etapa_atual || 0;
+  const contatoSeg = ordem.contato_minimo_seg ?? 600;
+  const contatoRestante = zona.contato_iniciado_em
+    ? Math.max(0, contatoSeg - Math.floor((now - new Date(zona.contato_iniciado_em).getTime()) / 1000))
+    : null;
+
+  const concluirEtapa = async (idx) => {
+    const etapa = ETAPAS[idx];
+    if (idx !== atual) return;
+    if (etapa.key === "excesso" && contatoRestante > 0) {
+      setErro(`Tempo de contato ainda correndo: faltam ${mmss(contatoRestante)}. A remoção do excesso libera ao zerar.`);
+      return;
+    }
+    const file = arquivos[idx];
+    if (etapa.foto && !file) { setErro(`Etapa “${etapa.titulo}” exige foto. Tire a foto para concluir.`); return; }
+    setBusy(true); setErro("");
+    try {
+      let fotoPath = null;
+      if (file) {
+        const { blob, antes, depois } = await comprimirFoto(file);
+        fotoPath = `${pasta}/${etapa.key}-${Date.now()}.jpg`;
+        const { error: upErr } = await supabase.storage.from(BUCKET).upload(fotoPath, blob, { contentType: "image/jpeg", upsert: false });
+        if (upErr) throw upErr;
+        setTamanhos((t) => ({ ...t, [idx]: `${fmtKB(antes)} → ${fmtKB(depois)}` }));
+        const { error: fErr } = await supabase.from("fotos_servico").insert({
+          ordem_id: ordem.id, zona_id: zona.id, tipo: etapa.foto || "durante", url: fotoPath, tirada_em: new Date().toISOString(),
+        });
+        if (fErr) throw fErr;
+      }
+      const { error: eErr } = await supabase.from("etapas_zona").insert({
+        zona_id: zona.id, etapa: etapa.key, feita_em: new Date().toISOString(), feita_por: user?.email || null, foto_url: fotoPath,
+      });
+      if (eErr) throw eErr;
+      const patch = { etapa_atual: idx + 1, estado: idx === 6 ? "conferida" : "em_andamento" };
+      if (etapa.key === "desinfeccao") patch.contato_iniciado_em = new Date().toISOString();
+      if (idx === 6) patch.concluida_em = new Date().toISOString();
+      const { data: zNova, error: zErr } = await supabase.from("zonas").update(patch).eq("id", zona.id).select().single();
+      if (zErr) throw zErr;
+      const { data: feitas } = await supabase.from("etapas_zona").select("*").eq("zona_id", zona.id).order("feita_em");
+      setAviso(idx === 6 ? `Zona ${zona.codigo} conferida e travada. ✓` : `Etapa “${etapa.titulo}” registrada na zona ${zona.codigo}.`);
+      await onAtualizar(zNova, feitas || []);
+      if (idx === 6) onVoltar();
+    } catch (e) { setErro(`Não foi possível registrar a etapa: ${e.message || e}`); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <section className={card}>
+      <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Mapa de zonas</button>
+      <h2 className="text-2xl font-extrabold tracking-tight">Zona {zona.codigo}</h2>
+      <p className="text-sm text-[#4A6B52] mb-2">{ordem.academia_nome} · etapa {Math.min(atual + 1, 7)} de 7</p>
+      {contatoRestante !== null && atual <= 4 && (
+        <div className={`rounded-2xl px-4 py-3 mb-4 text-center ${contatoRestante > 0 ? "bg-amber-50 border border-amber-200" : "bg-[#E7F4E4] border border-[#2E7D32]/30"}`}>
+          <p className="text-xs font-bold tracking-wide text-[#6B5200] flex items-center justify-center gap-1"><Timer className="w-4 h-4" /> TEMPO DE CONTATO</p>
+          <p className="text-4xl font-extrabold tabular-nums">{contatoRestante > 0 ? mmss(contatoRestante) : "Liberado ✓"}</p>
+        </div>
+      )}
+      <ol className="grid gap-3">
+        {ETAPAS.map((etapa, idx) => {
+          const feita = feitaKeys.has(etapa.key) || idx < atual;
+          const ativa = idx === atual;
+          const bloqueadaContato = etapa.key === "excesso" && ativa && contatoRestante > 0;
+          return (
+            <li key={etapa.key} className={`rounded-2xl border p-4 ${feita ? "bg-[#E7F4E4] border-[#2E7D32]/30" : ativa ? "bg-white border-[#2E7D32] shadow-[0_10px_28px_rgba(46,125,50,.16)]" : "bg-white/50 border-[#2E7D32]/10 opacity-60"}`}>
+              <div className="flex items-start gap-3">
+                <span className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center font-extrabold ${feita ? "bg-[#2E7D32] text-white" : "bg-[#DCEBDA] text-[#33513A]"}`}>
+                  {feita ? <Check className="w-5 h-5" /> : idx + 1}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold leading-snug">{etapa.titulo}</p>
+                  {etapa.foto && <p className="text-xs text-[#4A6B52] mt-0.5">{etapa.fotoLabel}</p>}
+                  {tamanhos[idx] && <p className="text-xs text-[#2E7D32] font-semibold mt-1">Foto comprimida no aparelho: {tamanhos[idx]}</p>}
+                  {ativa && (
+                    <div className="grid gap-2.5 mt-3">
+                      {etapa.foto && (
+                        <label className={`${btnClaro} cursor-pointer`}>
+                          <Camera className="w-5 h-5" /> {arquivos[idx] ? `Foto pronta (${fmtKB(arquivos[idx].size)}) — trocar` : "Tirar foto"}
+                          <input type="file" accept="image/*" capture="environment" className="hidden"
+                            onChange={(e) => setArquivos((a) => ({ ...a, [idx]: e.target.files?.[0] || null }))} />
+                        </label>
+                      )}
+                      <button className={btnVerde} disabled={busy || bloqueadaContato || (etapa.foto && !arquivos[idx])} onClick={() => concluirEtapa(idx)}>
+                        {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
+                        {bloqueadaContato ? `Aguarde o contato (${mmss(contatoRestante)})` : etapa.foto && !arquivos[idx] ? "Foto obrigatória para concluir" : "Concluir etapa"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function Fechamento({ ordem, pasta, busy, setBusy, setErro, onVoltar, onConcluida }) {
+  const [nome, setNome] = useState(ordem.responsavel_nome || "");
+  const [cargo, setCargo] = useState(ordem.responsavel_cargo || "");
+  const canvasRef = useRef(null);
+  const desenhando = useRef(false);
+  const [assinou, setAssinou] = useState(false);
+
+  useEffect(() => {
+    const c = canvasRef.current;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = "#14261A"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  }, []);
+
+  const pos = (e) => {
+    const r = canvasRef.current.getBoundingClientRect();
+    const src = e.touches?.[0] || e;
+    return { x: ((src.clientX - r.left) / r.width) * canvasRef.current.width, y: ((src.clientY - r.top) / r.height) * canvasRef.current.height };
+  };
+  const inicio = (e) => { e.preventDefault(); desenhando.current = true; const p = pos(e); const ctx = canvasRef.current.getContext("2d"); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+  const move = (e) => { if (!desenhando.current) return; e.preventDefault(); const p = pos(e); const ctx = canvasRef.current.getContext("2d"); ctx.lineTo(p.x, p.y); ctx.stroke(); setAssinou(true); };
+  const fim = () => { desenhando.current = false; };
+  const limpar = () => {
+    const c = canvasRef.current; const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); setAssinou(false);
+  };
+
+  const concluir = async () => {
+    if (!nome.trim()) { setErro("Informe o nome do responsável da academia."); return; }
+    if (!assinou) { setErro("Peça a assinatura do responsável na tela."); return; }
+    setBusy(true); setErro("");
+    try {
+      const blob = await new Promise((res) => canvasRef.current.toBlob(res, "image/png"));
+      const path = `${pasta}/assinatura.png`;
+      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/png", upsert: true });
+      if (upErr) throw upErr;
+      const agora = new Date().toISOString();
+      const { data, error } = await supabase.from("ordens_servico").update({
+        status: "concluida", concluida_em: agora,
+        responsavel_nome: nome.trim(), responsavel_cargo: cargo.trim() || null, assinatura_url: path,
+      }).eq("id", ordem.id).select().single();
+      if (error) throw error;
+      if (ordem.academia_id) {
+        await supabase.from("academias").update({ ultima_higienizacao: agora, status_selo: "Ativo" }).eq("id", ordem.academia_id);
+      }
+      await supabase.from("relatorios").insert({ ordem_id: ordem.id, canal: "manual", enviado_em: null }).then(() => {}, () => {});
+      onConcluida(data);
+    } catch (e) { setErro(`Não foi possível concluir: ${e.message || e}`); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <section className={card}>
+      <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Mapa</button>
+      <h2 className="text-2xl font-extrabold tracking-tight mb-1">Fechamento</h2>
+      <p className="text-sm text-[#4A6B52] mb-5">Mapa 100% conferido em {ordem.academia_nome}. Responsável assina na tela:</p>
+      <div className="grid gap-4">
+        <div><label className={labelCls}>Nome do responsável</label>
+          <input className={inputCls} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome de quem acompanhou" /></div>
+        <div><label className={labelCls}>Cargo</label>
+          <input className={inputCls} value={cargo} onChange={(e) => setCargo(e.target.value)} placeholder="Ex.: coordenador, professor, gerente" /></div>
+        <div>
+          <label className={labelCls}>Assinatura (dedo ou mouse)</label>
+          <canvas ref={canvasRef} width={720} height={260}
+            className="w-full h-[180px] rounded-2xl border-2 border-dashed border-[#2E7D32]/40 bg-white touch-none"
+            onMouseDown={inicio} onMouseMove={move} onMouseUp={fim} onMouseLeave={fim}
+            onTouchStart={inicio} onTouchMove={move} onTouchEnd={fim} />
+          <button className="mt-2 text-sm font-semibold text-[#2E7D32]" onClick={limpar}>Limpar assinatura</button>
+        </div>
+        <button className={btnVerde} disabled={busy} onClick={concluir}>
+          {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />} Concluir ordem e atualizar selo
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
+  const [fotos, setFotos] = useState([]);
+  const [etapas, setEtapas] = useState([]);
+  const [assinatura, setAssinatura] = useState(null);
+  const academia = academias.find((a) => String(a.id) === String(ordem.academia_id));
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data: f } = await supabase.from("fotos_servico").select("*").eq("ordem_id", ordem.id).order("tirada_em");
+        const comUrl = await Promise.all((f || []).map(async (x) => ({ ...x, signed: await signedUrl(x.url) })));
+        setFotos(comUrl);
+        const zonaIds = zonas.map((z) => z.id);
+        if (zonaIds.length) {
+          const { data: e } = await supabase.from("etapas_zona").select("*").in("zona_id", zonaIds).order("feita_em");
+          setEtapas(e || []);
+        }
+        setAssinatura(await signedUrl(ordem.assinatura_url));
+      } catch (e) { setErro(e.message || String(e)); }
+    })();
+  }, [ordem, zonas, setErro]);
+
+  const porZona = useMemo(() => {
+    const m = {};
+    for (const z of zonas) m[z.id] = { zona: z, antes: null, depois: null, contatoMin: null };
+    for (const f of fotos) {
+      if (!m[f.zona_id]) continue;
+      if (f.tipo === "antes") m[f.zona_id].antes = f;
+      if (f.tipo === "depois") m[f.zona_id].depois = f;
+    }
+    for (const z of zonas) {
+      const exc = etapas.find((e) => e.zona_id === z.id && e.etapa === "excesso");
+      if (z.contato_iniciado_em && exc?.feita_em) {
+        m[z.id].contatoMin = Math.max(0, Math.round((new Date(exc.feita_em) - new Date(z.contato_iniciado_em)) / 60000));
+      }
+    }
+    return Object.values(m);
+  }, [zonas, fotos, etapas]);
+
+  const seloLink = academia?.slug ? `https://grbiosport.com.br/selo/${academia.slug}` : null;
+  const whatsTexto = encodeURIComponent(
+    `Olá! A higienização de ${ordem.academia_nome} foi concluída pela GR BioSport em ${fmtData(ordem.concluida_em || ordem.data_agendada)}. ` +
+    `Todas as ${zonas.length} zonas foram conferidas, com fotos de antes/depois no relatório.` +
+    (seloLink ? ` Selo de biossegurança verificável: ${seloLink}` : "")
+  );
+  const cols = ordem.colunas || 6;
+
+  return (
+    <section>
+      <div className="no-print flex flex-wrap gap-3 mb-5">
+        <button onClick={onVoltar} className={`${btnClaro} !w-auto flex-1`}><ArrowLeft className="w-5 h-5" /> Mapa</button>
+        <button onClick={() => window.print()} className={`${btnVerde} !w-auto flex-1`}><Printer className="w-5 h-5" /> Imprimir / salvar PDF</button>
+        <a href={`https://wa.me/?text=${whatsTexto}`} target="_blank" rel="noreferrer" className={`${btnClaro} !w-auto flex-1`}><Share2 className="w-5 h-5" /> WhatsApp</a>
+      </div>
+
+      <article className={`${card} print-area`}>
+        <div className="flex items-center gap-3 border-b border-[#2E7D32]/15 pb-4">
+          <Logo size={56} />
+          <div>
+            <p className="font-extrabold text-xl tracking-tight">GR BioSport</p>
+            <p className="text-sm text-[#4A6B52]" style={{ fontFamily: "'Cormorant Garamond',serif", fontStyle: "italic", fontSize: 17 }}>Biossegurança e higienização esportiva</p>
+          </div>
+        </div>
+        <h2 className="text-2xl font-extrabold tracking-tight mt-5">Relatório de higienização</h2>
+        <p className="mt-1 text-[#33513A]"><b>{ordem.academia_nome}</b> · {fmtData(ordem.concluida_em || ordem.data_agendada)}</p>
+        <p className="text-sm text-[#4A6B52] mt-1">
+          Superfície: {ordem.superficie || "Lona/vinil"}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · {zonas.length} zonas · tempo de contato mínimo de {Math.round((ordem.contato_minimo_seg || 600) / 60)} min por zona
+          {ordem.iniciada_em ? ` · início ${fmtData(ordem.iniciada_em)}` : ""}{ordem.concluida_em ? ` · término ${fmtData(ordem.concluida_em)}` : ""}
+        </p>
+
+        <h3 className="font-bold mt-6 mb-2">Mapa de zonas</h3>
+        <div className="grid gap-1.5 max-w-md" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
+          {zonas.map((z) => (
+            <div key={z.id} className={`aspect-square rounded-lg flex items-center justify-center font-bold text-sm ${z.estado === "conferida" ? "bg-[#2E7D32] text-white" : "bg-[#E4EFE2] text-[#4A6B52]"}`}>{z.codigo}</div>
+          ))}
+        </div>
+        <p className="text-sm text-[#4A6B52] mt-2">{zonas.filter((z) => z.estado === "conferida").length}/{zonas.length} zonas conferidas.</p>
+
+        <h3 className="font-bold mt-6 mb-2">Método aplicado em cada zona</h3>
+        <ol className="list-decimal ml-5 text-sm text-[#33513A] grid gap-1">
+          {ETAPAS.map((e) => <li key={e.key}>{e.titulo}</li>)}
+        </ol>
+
+        {porZona.some((p) => p.antes || p.depois || p.contatoMin !== null) && (
+          <>
+            <h3 className="font-bold mt-6 mb-3">Antes / depois por zona</h3>
+            <div className="grid gap-5">
+              {porZona.filter((p) => p.antes || p.depois).map((p) => (
+                <figure key={p.zona.id}>
+                  <figcaption className="text-sm font-bold mb-1.5">Zona {p.zona.codigo}{p.contatoMin !== null ? ` · contato de ${p.contatoMin} min` : ""}</figcaption>
+                  <div className="grid grid-cols-2 gap-2">
+                    {p.antes?.signed && <div><img src={p.antes.signed} alt={`Zona ${p.zona.codigo} antes`} className="w-full aspect-[4/3] object-cover rounded-2xl" /><p className="text-xs text-center text-[#4A6B52] mt-1">Antes</p></div>}
+                    {p.depois?.signed && <div><img src={p.depois.signed} alt={`Zona ${p.zona.codigo} depois`} className="w-full aspect-[4/3] object-cover rounded-2xl" /><p className="text-xs text-center text-[#4A6B52] mt-1">Depois</p></div>}
+                  </div>
+                </figure>
+              ))}
+            </div>
+          </>
+        )}
+
+        {(ordem.responsavel_nome || assinatura) && (
+          <div className="mt-8 border-t border-[#2E7D32]/15 pt-4">
+            {assinatura && <img src={assinatura} alt="Assinatura do responsável" className="h-20 object-contain" />}
+            <p className="text-sm mt-1"><b>{ordem.responsavel_nome}</b>{ordem.responsavel_cargo ? ` · ${ordem.responsavel_cargo}` : ""}</p>
+            <p className="text-xs text-[#4A6B52]">Responsável pela academia — conferência do serviço{ordem.concluida_em ? ` em ${fmtData(ordem.concluida_em)}` : ""}.</p>
+          </div>
+        )}
+        {seloLink && <p className="text-sm mt-5">Selo de biossegurança verificável: <b>{seloLink}</b></p>}
+      </article>
+    </section>
+  );
+}
+
+function Galeria({ academias, onVoltar, setErro }) {
+  const [filtro, setFiltro] = useState("todas");
+  const [grupos, setGrupos] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      setLoading(true);
+      try {
+        const { data: ordens, error } = await supabase.from("ordens_servico")
+          .select("id,academia_id,academia_nome,data_agendada,concluida_em,status")
+          .order("data_agendada", { ascending: false }).limit(60);
+        if (error) throw error;
+        const filtradas = (ordens || []).filter((o) =>
+          filtro === "todas" || String(o.academia_id) === String(filtro) || o.academia_nome === filtro);
+        const ids = filtradas.map((o) => o.id);
+        let fotos = [];
+        if (ids.length) {
+          const { data } = await supabase.from("fotos_servico").select("*").in("ordem_id", ids).order("tirada_em");
+          fotos = await Promise.all((data || []).map(async (f) => ({ ...f, signed: await signedUrl(f.url) })));
+        }
+        const { data: zonasData } = ids.length
+          ? await supabase.from("zonas").select("id,codigo,ordem_id").in("ordem_id", ids)
+          : { data: [] };
+        const codigoZona = Object.fromEntries((zonasData || []).map((z) => [z.id, z.codigo]));
+        setGrupos(filtradas.map((o) => {
+          const doServico = fotos.filter((f) => f.ordem_id === o.id);
+          const porZona = {};
+          for (const f of doServico) {
+            const cod = codigoZona[f.zona_id] || "geral";
+            porZona[cod] = porZona[cod] || {};
+            porZona[cod][f.tipo] = f;
+          }
+          return { ordem: o, pares: Object.entries(porZona).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })) };
+        }).filter((g) => g.pares.length));
+      } catch (e) { setErro(`Não foi possível carregar o banco de fotos: ${e.message || e}`); }
+      finally { setLoading(false); }
+    })();
+  }, [filtro, setErro]);
+
+  return (
+    <section>
+      <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Ordens</button>
+      <h2 className="text-2xl font-extrabold tracking-tight mb-1">Banco de fotos antes/depois</h2>
+      <p className="text-sm text-[#4A6B52] mb-4">Por academia, serviço e zona. Fotos comprimidas no aparelho (máx. 1600px).</p>
+      <select className={`${inputCls} mb-5`} value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Filtrar por academia">
+        <option value="todas">Todas as academias</option>
+        {academias.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+      </select>
+      {loading ? (
+        <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 text-[#2E7D32] animate-spin" /></div>
+      ) : grupos.length === 0 ? (
+        <div className={`${card} text-center text-[#4A6B52]`}>Nenhuma foto ainda para este filtro. As fotos nascem nas etapas 1, 3 e 7 de cada zona.</div>
+      ) : (
+        <div className="grid gap-5">
+          {grupos.map(({ ordem, pares }) => (
+            <article key={ordem.id} className={card}>
+              <h3 className="font-extrabold text-lg">{ordem.academia_nome}</h3>
+              <p className="text-sm text-[#4A6B52] mb-4">{fmtData(ordem.concluida_em || ordem.data_agendada)} · {ordem.status === "concluida" ? "concluída" : ordem.status}</p>
+              <div className="grid sm:grid-cols-2 gap-5">
+                {pares.map(([codigo, tipos]) => (
+                  <figure key={codigo}>
+                    <figcaption className="text-sm font-bold mb-1.5">Zona {codigo}</figcaption>
+                    <div className="grid grid-cols-2 gap-2">
+                      {["antes", "durante", "depois"].filter((t) => tipos[t]?.signed).map((t) => (
+                        <div key={t} className={t === "durante" ? "col-span-2" : ""}>
+                          <img src={tipos[t].signed} alt={`Zona ${codigo} — ${t}`} loading="lazy" className="w-full aspect-[4/3] object-cover rounded-2xl" />
+                          <p className="text-xs text-center text-[#4A6B52] mt-1 capitalize">{t === "durante" ? "Extração" : t}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </figure>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

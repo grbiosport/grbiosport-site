@@ -1,0 +1,15 @@
+{
+  "name": "GR Campo — GR BioSport",
+  "short_name": "GR Campo",
+  "description": "Ordens de serviço, mapa de zonas, checklist com foto, assinatura e relatório da GR BioSport.",
+  "lang": "pt-BR",
+  "start_url": "/campo",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EAF3E6",
+  "theme_color": "#2E7D32",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/favicon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

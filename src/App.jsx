@@ -9,6 +9,7 @@ import ScrollToTop from './components/ScrollToTop';
 import Home from '@/pages/Home';
 import Selo from '@/pages/Selo';
 const AdminSelo = React.lazy(() => import('@/pages/AdminSelo'));
+const Campo = React.lazy(() => import('@/pages/Campo'));
 import PoliticaBiosseguranca from '@/pages/PoliticaBiosseguranca';
 import Privacidade from '@/pages/Privacidade';
 import ExportarSelo from '@/pages/ExportarSelo';
@@ -38,6 +39,7 @@ function App() {
             <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
               <Route element={<AdminRoute />}>
                 <Route path="/admin/selos" element={<Suspense fallback={null}><AdminSelo /></Suspense>} />
+                <Route path="/campo" element={<Suspense fallback={null}><Campo /></Suspense>} />
               </Route>
             </Route>
             <Route path="*" element={<PageNotFound />} />
