@@ -297,6 +297,11 @@ body.gr-biosport {
   overflow:hidden;
   text-shadow:0 1px 8px rgba(0,0,0,.45);
 }
+@media (max-width:639px){
+  /* Cabeçalho do painel em duas linhas no celular: raio de card,
+     não de pílula, para título e botões não se sobreporem. */
+  .gr-glass-header{border-radius:28px}
+}
 .gr-glass-header::before{
   /* Brilho especular: faixa de luz no topo do vidro. */
   content:""; position:absolute; inset:0; border-radius:inherit;
