@@ -37,10 +37,10 @@ const mmss = (seg) => `${String(Math.floor(seg / 60)).padStart(2, "0")}:${String
 
 // Compressão no aparelho: máximo 1600px no lado maior, JPEG ~0.82.
 // O original pesado nunca sobe para o Storage.
-async function comprimirFoto(file) {
+async function comprimirFoto(file, maxPx = 1600) {
   const bmp = await createImageBitmap(file).catch(() => null);
   if (!bmp) return { blob: file, antes: file.size, depois: file.size };
-  const escala = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const escala = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bmp.width * escala);
   canvas.height = Math.round(bmp.height * escala);
@@ -74,6 +74,7 @@ export default function Campo() {
   const [zona, setZona] = useState(null);
   const [etapasFeitas, setEtapasFeitas] = useState([]);
   const [fotosPorZona, setFotosPorZona] = useState({}); // zona_id -> {antes,durante,depois: signedUrl}
+  const [fotoChegada, setFotoChegada] = useState(null); // foto ampla da chegada (fundo do mapa)
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
@@ -144,6 +145,8 @@ export default function Campo() {
         mapa[f.zona_id][f.tipo || "durante"] = await signedUrl(f.url);
       }));
       setFotosPorZona(mapa);
+      const pano = [...(data || [])].reverse().find((f) => f.tipo === "panoramica");
+      setFotoChegada(pano ? await signedUrl(pano.url) : null);
       return mapa;
     } catch { return {}; }
   };
@@ -190,7 +193,8 @@ export default function Campo() {
             onCriada={async (o) => { await carregarBase(); await abrirOrdem(o); }} />
         )}
         {view === "mapa" && ordem && (
-          <Mapa ordem={ordem} zonas={zonas} fotosPorZona={fotosPorZona} progresso={progresso} conferidas={conferidas} busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
+          <Mapa ordem={ordem} zonas={zonas} fotosPorZona={fotosPorZona} fotoChegada={fotoChegada} pasta={`${pastaAcademia}/${ordem.id}`} progresso={progresso} conferidas={conferidas} busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
+            onOrdemAtualizada={async (o) => { setOrdem(o); await recarregarZonas(o.id); }}
             onRecarregar={async () => { await recarregarZonas(ordem.id); }}
             onVoltar={() => { limparNav(); setOrdem(null); setView("hoje"); carregarBase(); }}
             onIniciar={async () => {
@@ -333,7 +337,9 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
         data_agendada: data ? new Date(data).toISOString() : new Date().toISOString(),
         status: "agendada",
         superficie,
-        metragem_m2: metragem ? Number(metragem) : null,
+        largura_m: largN > 0 ? largN : null,
+        comprimento_m: compN > 0 ? compN : null,
+        metragem_m2: metragem ? Number(metragem) : (largN > 0 && compN > 0 ? Math.round(largN * compN) : null),
         colunas: cols, linhas: lins,
         contato_minimo_seg: Math.max(0, Math.round((Number(contatoMin) || 0) * 60)),
         observacoes: obs.trim() || null,
@@ -419,8 +425,73 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   );
 }
 
-function Mapa({ ordem, zonas, fotosPorZona = {}, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onVoltar, onIniciar, onZona, onFechamento, onRelatorio }) {
+function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onOrdemAtualizada, onVoltar, onIniciar, onZona, onFechamento, onRelatorio }) {
   const [editandoFormato, setEditandoFormato] = useState(false);
+  const [previewChegada, setPreviewChegada] = useState(null);
+  const [largura, setLargura] = useState(ordem.largura_m ? String(ordem.largura_m).replace(".", ",") : "");
+  const [comprimento, setComprimento] = useState(ordem.comprimento_m ? String(ordem.comprimento_m).replace(".", ",") : "");
+  const fundoMapa = previewChegada || fotoChegada;
+  const largN = Number(String(largura).replace(",", ".")) || 0;
+  const compN = Number(String(comprimento).replace(",", ".")) || 0;
+  const sugCols = largN > 0 ? Math.min(26, Math.max(1, Math.ceil(largN / 3))) : null;
+  const sugLins = compN > 0 ? Math.min(30, Math.max(1, Math.ceil(compN / 3))) : null;
+  const gradeMuda = (sugCols && sugCols !== ordem.colunas) || (sugLins && sugLins !== ordem.linhas);
+  const jaTrabalhou = zonas.some((z) => z.estado === "conferida" || (z.etapa_atual || 0) > 0);
+
+  // Foto ampla da chegada: vira o fundo do mapa, com a grade por cima.
+  const enviarFotoChegada = async (file) => {
+    if (!file) return;
+    setPreviewChegada(URL.createObjectURL(file));
+    setBusy(true); setErro("");
+    try {
+      const { blob, antes, depois } = await comprimirFoto(file, 2000);
+      const path = `${pasta}/chegada-panoramica-${Date.now()}.jpg`;
+      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: true });
+      if (upErr) throw upErr;
+      const { error: fErr } = await supabase.from("fotos_servico").insert({ ordem_id: ordem.id, zona_id: null, tipo: "panoramica", url: path });
+      if (fErr) throw fErr;
+      const { data, error } = await supabase.from("ordens_servico").update({ foto_chegada_url: path }).eq("id", ordem.id).select().single();
+      if (error) throw error;
+      setAviso(`Foto ampla da chegada no mapa (${fmtKB(antes)} → ${fmtKB(depois)}). Agora coloque largura e comprimento certinhos abaixo.`);
+      await onOrdemAtualizada(data);
+    } catch (e) { setErro(`Não foi possível enviar a foto da chegada: ${e.message || e}`); }
+    finally { setBusy(false); }
+  };
+
+  // Medidas depois da foto: salva largura/comprimento e, se a grade
+  // sugerida mudar e nada foi trabalhado ainda, regenera as zonas
+  // mantendo as células fora do tatame (formato L) pelo código.
+  const salvarMedidas = async () => {
+    if (!(largN > 0 && compN > 0)) { setErro("Coloque largura e comprimento do tatame, em metros."); return; }
+    setBusy(true); setErro("");
+    try {
+      const patch = { largura_m: largN, comprimento_m: compN, metragem_m2: Math.round(largN * compN) };
+      if (gradeMuda && !jaTrabalhou) {
+        const cols = sugCols || ordem.colunas;
+        const lins = sugLins || ordem.linhas;
+        if (!window.confirm(`Ajustar a grade para ${cols}×${lins} (zonas de ~3×3 m)? As células fora do tatame são mantidas pelo código.`)) { setBusy(false); return; }
+        const fora = new Set(zonas.filter((z) => z.estado === "desativada").map((z) => z.codigo));
+        const { error: delErr } = await supabase.from("zonas").delete().eq("ordem_id", ordem.id);
+        if (delErr) throw delErr;
+        const novas = [];
+        for (let l = 1; l <= lins; l++)
+          for (let c = 1; c <= cols; c++) {
+            const codigo = `${String.fromCharCode(64 + c)}${l}`;
+            novas.push({ ordem_id: ordem.id, codigo, linha: l, coluna: c, estado: fora.has(codigo) ? "desativada" : "pendente", etapa_atual: 0 });
+          }
+        const { error: insErr } = await supabase.from("zonas").insert(novas);
+        if (insErr) throw insErr;
+        patch.colunas = cols; patch.linhas = lins;
+      }
+      const { data, error } = await supabase.from("ordens_servico").update(patch).eq("id", ordem.id).select().single();
+      if (error) throw error;
+      setAviso(gradeMuda && jaTrabalhou
+        ? `Medidas salvas: ${String(largN).replace(".", ",")}×${String(compN).replace(".", ",")} m. A grade não mudou porque já há zona trabalhada.`
+        : `Medidas salvas: ${String(largN).replace(".", ",")}×${String(compN).replace(".", ",")} m · grade ${data.colunas}×${data.linhas}. Confira o L em “Editar formato”.`);
+      await onOrdemAtualizada(data);
+    } catch (e) { setErro(`Não foi possível salvar as medidas: ${e.message || e}`); }
+    finally { setBusy(false); }
+  };
   const cols = ordem.colunas || Math.max(1, ...zonas.map((z) => z.coluna || 1));
   const ativas = zonas.filter((z) => z.estado !== "desativada").length;
   const cor = (z) =>
@@ -443,7 +514,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, progresso, conferidas, busy, se
       <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Ordens</button>
       <div className={card}>
         <h2 className="text-2xl font-extrabold tracking-tight">{ordem.academia_nome}</h2>
-        <p className="text-sm text-[#4A6B52] mt-1">{fmtData(ordem.data_agendada)} · {ordem.superficie || "Lona/vinil"}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · contato mínimo {Math.round((ordem.contato_minimo_seg || 600) / 60)} min</p>
+        <p className="text-sm text-[#4A6B52] mt-1">{fmtData(ordem.data_agendada)} · {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · contato mínimo {Math.round((ordem.contato_minimo_seg || 600) / 60)} min</p>
         <div className="mt-4 h-4 rounded-full bg-[#DCEBDA] overflow-hidden" role="progressbar" aria-valuenow={progresso} aria-valuemin={0} aria-valuemax={100}>
           <div className="h-full bg-[#2E7D32] transition-all" style={{ width: `${progresso}%` }} />
         </div>
@@ -455,22 +526,59 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, progresso, conferidas, busy, se
           <span>📷 com foto = pedaço mapeado</span>
         </div>
 
-        <div className="grid gap-1.5 sm:gap-2 mt-5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
+        {ordem.status !== "concluida" && (
+          <div className="mt-5 rounded-2xl border border-[#2E7D32]/25 bg-white/70 p-4">
+            <p className="font-bold">1 · Foto ampla da chegada</p>
+            <p className="text-sm text-[#4A6B52] mt-1">{fundoMapa ? "A foto é o fundo do mapa, com a grade de quadrantes por cima. Troque se ficou torta ou cortada." : "De um canto, pegando o tatame inteiro. Ela vira o fundo do mapa, com a grade de quadrantes por cima."}</p>
+            <label className={`${fundoMapa ? btnClaro : btnVerde} mt-3 cursor-pointer ${busy ? "opacity-40 pointer-events-none" : ""}`}>
+              {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}
+              {fundoMapa ? "Trocar foto ampla" : "Tirar foto ampla do tatame"}
+              <input type="file" accept="image/*" capture="environment" className="hidden" disabled={busy}
+                onChange={(e) => { enviarFotoChegada(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+            <p className="font-bold mt-5">2 · Largura e comprimento certinhos</p>
+            <p className="text-sm text-[#4A6B52] mt-1">Meça com trena laser na primeira visita. A grade se ajusta para zonas de ~3×3 m; o formato em L você acerta em “Editar formato”, desligando onde não há tatame.</p>
+            <div className="grid grid-cols-2 gap-3 mt-3">
+              <div><label className={labelCls}>Largura (m)</label>
+                <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={largura} onChange={(e) => setLargura(e.target.value)} placeholder="Ex.: 12,5" /></div>
+              <div><label className={labelCls}>Comprimento (m)</label>
+                <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={comprimento} onChange={(e) => setComprimento(e.target.value)} placeholder="Ex.: 8" /></div>
+            </div>
+            {(sugCols || sugLins) && (
+              <p className="text-sm text-[#33513A] mt-2">Grade sugerida: <b>{sugCols || ordem.colunas}×{sugLins || ordem.linhas}</b>{gradeMuda && jaTrabalhou ? " — não muda agora, já há zona trabalhada; só as medidas são salvas." : gradeMuda ? " — ao salvar, a grade é regenerada mantendo o L." : " — é a grade atual."}</p>
+            )}
+            <button className={`${btnClaro} mt-3`} disabled={busy} onClick={salvarMedidas}>
+              <Check className="w-5 h-5" /> Salvar medidas{gradeMuda && !jaTrabalhou ? " e ajustar grade" : ""}
+            </button>
+          </div>
+        )}
+
+        <div className="relative mt-5 rounded-3xl overflow-hidden">
+          {fundoMapa && <img src={fundoMapa} alt="Foto ampla do tatame na chegada" className="absolute inset-0 w-full h-full object-cover" />}
+          {fundoMapa && <span className="absolute inset-0 bg-black/15" />}
+        <div className={`relative grid gap-1.5 sm:gap-2 ${fundoMapa ? "p-1.5 sm:p-2" : ""}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
           {zonas.map((z) => {
             const fz = fotosPorZona[z.id] || {};
-            const thumb = z.estado !== "desativada" ? (fz.depois || fz.durante || fz.antes) : null;
+            const thumb = !fundoMapa && z.estado !== "desativada" ? (fz.depois || fz.durante || fz.antes) : null;
+            const temFoto = Boolean(fz.antes || fz.durante || fz.depois);
+            const sobreFoto = fundoMapa
+              ? z.estado === "desativada" ? "bg-black/45 border-dashed border-white/70 text-white/80"
+              : z.estado === "conferida" ? "bg-[#2E7D32]/75 text-white border-white/80 backdrop-blur-[1px]"
+              : (z.etapa_atual || 0) > 0 ? "bg-amber-300/75 text-amber-950 border-white/80 backdrop-blur-[1px]"
+              : "bg-white/30 text-white border-white/80 backdrop-blur-[1px]"
+              : null;
             return (
             <button key={z.id} disabled={busy} onClick={() => tocarZona(z)}
-              className={`relative overflow-hidden aspect-square min-h-[56px] rounded-xl border font-bold text-sm sm:text-base flex flex-col items-center justify-center ${thumb ? "text-white border-[#2E7D32]" : cor(z)} active:scale-95 transition`}
-              aria-label={`Zona ${z.codigo}, ${z.estado}${thumb ? ", com foto, pedaço mapeado" : ""}`}>
+              className={`relative overflow-hidden aspect-square min-h-[56px] rounded-xl border-2 font-bold text-sm sm:text-base flex flex-col items-center justify-center ${sobreFoto || (thumb ? "text-white border-[#2E7D32]" : cor(z))} active:scale-95 transition`}
+              aria-label={`Zona ${z.codigo}, ${z.estado}${temFoto ? ", com foto, pedaço mapeado" : ""}`}>
               {thumb && <img src={thumb} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />}
               {thumb && <span className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-black/25" />}
               <span className="relative drop-shadow">{z.estado === "desativada" ? "✕" : z.codigo}</span>
               <span className="relative flex items-center gap-1">
                 {z.estado === "conferida" ? <Lock className="w-3.5 h-3.5" /> : (z.etapa_atual || 0) > 0 ? <span className="text-[10px] font-semibold drop-shadow">{z.etapa_atual}/7</span> : null}
-                {thumb && <Camera className="w-3.5 h-3.5" />}
+                {temFoto && <Camera className="w-3.5 h-3.5" />}
               </span>
-              {thumb && (
+              {temFoto && (
                 <span className="relative flex gap-1 mt-0.5" aria-hidden="true">
                   {["antes", "durante", "depois"].map((t) => (
                     <i key={t} className={`w-1.5 h-1.5 rounded-full ${fz[t] ? "bg-emerald-300" : "bg-white/40"}`} />
@@ -481,6 +589,8 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, progresso, conferidas, busy, se
             );
           })}
         </div>
+        </div>
+        {fundoMapa && <p className="text-xs text-[#4A6B52] mt-2">Foto ampla da chegada ao fundo, grade por cima: verde translúcido = conferida, âmbar = em andamento, claro = pendente, escuro com ✕ = fora do tatame.</p>}
 
         {editandoFormato && <p className="text-sm text-[#33513A] bg-[#E7F4E4] border border-[#2E7D32]/25 rounded-2xl px-4 py-3 mt-4">Editando formato: toque nas células onde <b>não há tatame</b> (pedaço menor do L, pilar, porta) para tirar do mapa. Toque de novo para voltar. Zona já trabalhada não sai.</p>}
         <div className="grid gap-3 mt-6">
@@ -773,9 +883,16 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
         <h2 className="text-2xl font-extrabold tracking-tight mt-5">Relatório de higienização</h2>
         <p className="mt-1 text-[#33513A]"><b>{ordem.academia_nome}</b> · {fmtData(ordem.concluida_em || ordem.data_agendada)}</p>
         <p className="text-sm text-[#4A6B52] mt-1">
-          Superfície: {ordem.superficie || "Lona/vinil"}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · {zonas.length} zonas · tempo de contato mínimo de {Math.round((ordem.contato_minimo_seg || 600) / 60)} min por zona
+          Superfície: {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · {zonas.length} zonas · tempo de contato mínimo de {Math.round((ordem.contato_minimo_seg || 600) / 60)} min por zona
           {ordem.iniciada_em ? ` · início ${fmtData(ordem.iniciada_em)}` : ""}{ordem.concluida_em ? ` · término ${fmtData(ordem.concluida_em)}` : ""}
         </p>
+
+        {(() => { const pano = [...fotos].reverse().find((f) => f.tipo === "panoramica"); return pano?.signed ? (
+          <figure className="mt-6">
+            <img src={pano.signed} alt="Foto ampla do tatame na chegada" className="w-full aspect-[16/9] object-cover rounded-2xl" />
+            <figcaption className="text-xs text-center text-[#4A6B52] mt-1">Foto ampla na chegada — o mapa de zonas foi montado sobre ela</figcaption>
+          </figure>
+        ) : null; })()}
 
         <h3 className="font-bold mt-6 mb-2">Mapa de zonas</h3>
         <div className="grid gap-1.5 max-w-md" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
@@ -882,12 +999,12 @@ function Galeria({ academias, onVoltar, setErro }) {
               <div className="grid sm:grid-cols-2 gap-5">
                 {pares.map(([codigo, tipos]) => (
                   <figure key={codigo}>
-                    <figcaption className="text-sm font-bold mb-1.5">Zona {codigo}</figcaption>
+                    <figcaption className="text-sm font-bold mb-1.5">{codigo === "geral" ? "Foto ampla da chegada" : `Zona ${codigo}`}</figcaption>
                     <div className="grid grid-cols-2 gap-2">
-                      {["antes", "durante", "depois"].filter((t) => tipos[t]?.signed).map((t) => (
-                        <div key={t} className={t === "durante" ? "col-span-2" : ""}>
-                          <img src={tipos[t].signed} alt={`Zona ${codigo} — ${t}`} loading="lazy" className="w-full aspect-[4/3] object-cover rounded-2xl" />
-                          <p className="text-xs text-center text-[#4A6B52] mt-1 capitalize">{t === "durante" ? "Extração" : t}</p>
+                      {["panoramica", "antes", "durante", "depois"].filter((t) => tipos[t]?.signed).map((t) => (
+                        <div key={t} className={t === "durante" || t === "panoramica" ? "col-span-2" : ""}>
+                          <img src={tipos[t].signed} alt={`${codigo === "geral" ? "Foto ampla" : `Zona ${codigo}`} — ${t}`} loading="lazy" className="w-full aspect-[4/3] object-cover rounded-2xl" />
+                          <p className="text-xs text-center text-[#4A6B52] mt-1 capitalize">{t === "durante" ? "Extração" : t === "panoramica" ? "Chegada — fundo do mapa" : t}</p>
                         </div>
                       ))}
                     </div>
