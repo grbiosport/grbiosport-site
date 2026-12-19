@@ -73,6 +73,7 @@ export default function Campo() {
   const [zonas, setZonas] = useState([]);
   const [zona, setZona] = useState(null);
   const [etapasFeitas, setEtapasFeitas] = useState([]);
+  const [fotosPorZona, setFotosPorZona] = useState({}); // zona_id -> {antes,durante,depois: signedUrl}
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
@@ -101,7 +102,7 @@ export default function Campo() {
         const salva = nav && (o.data || []).find((x) => x.id === nav.ordemId && x.status !== "concluida");
         if (salva) {
           const { data: zs } = await supabase.from("zonas").select("*").eq("ordem_id", salva.id).order("linha").order("coluna");
-          setOrdem(salva); setZonas(zs || []);
+          setOrdem(salva); setZonas(zs || []); carregarFotos(salva.id);
           const z = nav.zonaId && (zs || []).find((x) => x.id === nav.zonaId && x.estado !== "desativada");
           if (z && nav.destino === "zona") {
             const { data: feitas } = await supabase.from("etapas_zona").select("*").eq("zona_id", z.id).order("feita_em");
@@ -129,13 +130,28 @@ export default function Campo() {
     try {
       const { data, error } = await supabase.from("zonas").select("*").eq("ordem_id", o.id).order("linha").order("coluna");
       if (error) throw error;
-      setOrdem(o); setZonas(data || []); setView("mapa"); salvarNav(o.id, null, "mapa");
+      setOrdem(o); setZonas(data || []); setView("mapa"); salvarNav(o.id, null, "mapa"); await carregarFotos(o.id);
     } catch (e) { setErro(e.message || String(e)); } finally { setBusy(false); }
+  };
+
+  const carregarFotos = async (ordemId) => {
+    try {
+      const { data } = await supabase.from("fotos_servico").select("*").eq("ordem_id", ordemId).order("tirada_em");
+      const mapa = {};
+      await Promise.all((data || []).map(async (f) => {
+        if (!f.zona_id) return;
+        mapa[f.zona_id] = mapa[f.zona_id] || {};
+        mapa[f.zona_id][f.tipo || "durante"] = await signedUrl(f.url);
+      }));
+      setFotosPorZona(mapa);
+      return mapa;
+    } catch { return {}; }
   };
 
   const recarregarZonas = async (ordemId) => {
     const { data } = await supabase.from("zonas").select("*").eq("ordem_id", ordemId).order("linha").order("coluna");
     setZonas(data || []);
+    await carregarFotos(ordemId);
     return data || [];
   };
 
@@ -174,7 +190,7 @@ export default function Campo() {
             onCriada={async (o) => { await carregarBase(); await abrirOrdem(o); }} />
         )}
         {view === "mapa" && ordem && (
-          <Mapa ordem={ordem} zonas={zonas} progresso={progresso} conferidas={conferidas} busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
+          <Mapa ordem={ordem} zonas={zonas} fotosPorZona={fotosPorZona} progresso={progresso} conferidas={conferidas} busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
             onRecarregar={async () => { await recarregarZonas(ordem.id); }}
             onVoltar={() => { limparNav(); setOrdem(null); setView("hoje"); carregarBase(); }}
             onIniciar={async () => {
@@ -206,7 +222,7 @@ export default function Campo() {
             onRelatorio={() => setView("relatorio")} />
         )}
         {view === "zona" && ordem && zona && (
-          <Zona ordem={ordem} zona={zona} etapasFeitas={etapasFeitas} now={now} user={user}
+          <Zona ordem={ordem} zona={zona} etapasFeitas={etapasFeitas} fotosZona={fotosPorZona[zona.id] || {}} now={now} user={user}
             pasta={`${pastaAcademia}/${ordem.id}/${zona.codigo}`}
             busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
             onVoltar={async () => { await recarregarZonas(ordem.id); setView("mapa"); salvarNav(ordem.id, null, "mapa"); }}
@@ -403,7 +419,7 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   );
 }
 
-function Mapa({ ordem, zonas, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onVoltar, onIniciar, onZona, onFechamento, onRelatorio }) {
+function Mapa({ ordem, zonas, fotosPorZona = {}, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onVoltar, onIniciar, onZona, onFechamento, onRelatorio }) {
   const [editandoFormato, setEditandoFormato] = useState(false);
   const cols = ordem.colunas || Math.max(1, ...zonas.map((z) => z.coluna || 1));
   const ativas = zonas.filter((z) => z.estado !== "desativada").length;
@@ -436,17 +452,34 @@ function Mapa({ ordem, zonas, progresso, conferidas, busy, setBusy, setErro, set
           <span><i className="inline-block w-3 h-3 rounded bg-white border border-[#2E7D32]/30 align-middle mr-1" />pendente</span>
           <span><i className="inline-block w-3 h-3 rounded bg-amber-200 align-middle mr-1" />em andamento</span>
           <span><i className="inline-block w-3 h-3 rounded bg-[#2E7D32] align-middle mr-1" />conferida (travada)</span>
+          <span>📷 com foto = pedaço mapeado</span>
         </div>
 
         <div className="grid gap-1.5 sm:gap-2 mt-5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
-          {zonas.map((z) => (
+          {zonas.map((z) => {
+            const fz = fotosPorZona[z.id] || {};
+            const thumb = z.estado !== "desativada" ? (fz.depois || fz.durante || fz.antes) : null;
+            return (
             <button key={z.id} disabled={busy} onClick={() => tocarZona(z)}
-              className={`aspect-square min-h-[48px] rounded-xl border font-bold text-sm sm:text-base flex flex-col items-center justify-center ${cor(z)} active:scale-95 transition`}
-              aria-label={`Zona ${z.codigo}, ${z.estado}`}>
-              {z.estado === "desativada" ? "✕" : z.codigo}
-              {z.estado === "conferida" ? <Lock className="w-3.5 h-3.5" /> : (z.etapa_atual || 0) > 0 ? <span className="text-[10px] font-semibold">{z.etapa_atual}/7</span> : null}
+              className={`relative overflow-hidden aspect-square min-h-[56px] rounded-xl border font-bold text-sm sm:text-base flex flex-col items-center justify-center ${thumb ? "text-white border-[#2E7D32]" : cor(z)} active:scale-95 transition`}
+              aria-label={`Zona ${z.codigo}, ${z.estado}${thumb ? ", com foto, pedaço mapeado" : ""}`}>
+              {thumb && <img src={thumb} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />}
+              {thumb && <span className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-black/25" />}
+              <span className="relative drop-shadow">{z.estado === "desativada" ? "✕" : z.codigo}</span>
+              <span className="relative flex items-center gap-1">
+                {z.estado === "conferida" ? <Lock className="w-3.5 h-3.5" /> : (z.etapa_atual || 0) > 0 ? <span className="text-[10px] font-semibold drop-shadow">{z.etapa_atual}/7</span> : null}
+                {thumb && <Camera className="w-3.5 h-3.5" />}
+              </span>
+              {thumb && (
+                <span className="relative flex gap-1 mt-0.5" aria-hidden="true">
+                  {["antes", "durante", "depois"].map((t) => (
+                    <i key={t} className={`w-1.5 h-1.5 rounded-full ${fz[t] ? "bg-emerald-300" : "bg-white/40"}`} />
+                  ))}
+                </span>
+              )}
             </button>
-          ))}
+            );
+          })}
         </div>
 
         {editandoFormato && <p className="text-sm text-[#33513A] bg-[#E7F4E4] border border-[#2E7D32]/25 rounded-2xl px-4 py-3 mt-4">Editando formato: toque nas células onde <b>não há tatame</b> (pedaço menor do L, pilar, porta) para tirar do mapa. Toque de novo para voltar. Zona já trabalhada não sai.</p>}
@@ -475,9 +508,10 @@ function Mapa({ ordem, zonas, progresso, conferidas, busy, setBusy, setErro, set
   );
 }
 
-function Zona({ ordem, zona, etapasFeitas, now, user, pasta, busy, setBusy, setErro, setAviso, onVoltar, onAtualizar }) {
+function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, busy, setBusy, setErro, setAviso, onVoltar, onAtualizar }) {
   const [arquivos, setArquivos] = useState({}); // etapaIdx -> File
   const [tamanhos, setTamanhos] = useState({});
+  const [previews, setPreviews] = useState({}); // etapaIdx -> objectURL local imediato
   const feitaKeys = new Set(etapasFeitas.map((e) => e.etapa));
   const atual = zona.etapa_atual || 0;
   const contatoSeg = ordem.contato_minimo_seg ?? 600;
@@ -534,6 +568,16 @@ function Zona({ ordem, zona, etapasFeitas, now, user, pasta, busy, setBusy, setE
       <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Mapa de zonas</button>
       <h2 className="text-2xl font-extrabold tracking-tight">Zona {zona.codigo}</h2>
       <p className="text-sm text-[#4A6B52] mb-2">{ordem.academia_nome} · etapa {Math.min(atual + 1, 7)} de 7</p>
+      {(fotosZona.antes || fotosZona.durante || fotosZona.depois) && (
+        <div className="flex gap-2 mb-4">
+          {[["antes", "Antes"], ["durante", "Extração"], ["depois", "Depois"]].filter(([t]) => fotosZona[t]).map(([t, rotulo]) => (
+            <figure key={t} className="w-20 shrink-0">
+              <img src={fotosZona[t]} alt={`Zona ${zona.codigo} — ${rotulo.toLowerCase()}`} loading="lazy" className="w-20 h-16 object-cover rounded-xl border-2 border-[#2E7D32]/40" />
+              <figcaption className="text-[11px] font-semibold text-center text-[#2E7D32] mt-1">📷 {rotulo} · mapeado</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
       {contatoRestante !== null && atual <= 4 && (
         <div className={`rounded-2xl px-4 py-3 mb-4 text-center ${contatoRestante > 0 ? "bg-amber-50 border border-amber-200" : "bg-[#E7F4E4] border border-[#2E7D32]/30"}`}>
           <p className="text-xs font-bold tracking-wide text-[#6B5200] flex items-center justify-center gap-1"><Timer className="w-4 h-4" /> TEMPO DE CONTATO</p>
@@ -554,6 +598,12 @@ function Zona({ ordem, zona, etapasFeitas, now, user, pasta, busy, setBusy, setE
                 <div className="flex-1 min-w-0">
                   <p className="font-bold leading-snug">{etapa.titulo}</p>
                   {etapa.foto && <p className="text-xs text-[#4A6B52] mt-0.5">{etapa.fotoLabel}</p>}
+                  {etapa.foto && (previews[idx] || fotosZona[etapa.foto]) && (
+                    <div className="flex items-center gap-2.5 mt-2">
+                      <img src={previews[idx] || fotosZona[etapa.foto]} alt={`Foto da zona ${zona.codigo} — ${etapa.titulo}`} className="w-16 h-12 object-cover rounded-xl border-2 border-[#2E7D32]/40 shrink-0" />
+                      <span className="text-xs font-bold text-[#2E7D32]">📷 Pedaço mapeado{feita ? " · etapa registrada" : " · enviando…"}</span>
+                    </div>
+                  )}
                   {tamanhos[idx] && <p className="text-xs text-[#2E7D32] font-semibold mt-1">Foto comprimida no aparelho: {tamanhos[idx]}</p>}
                   {ativa && (
                     <div className="grid gap-2.5 mt-3">
@@ -561,7 +611,7 @@ function Zona({ ordem, zona, etapasFeitas, now, user, pasta, busy, setBusy, setE
                         <label className={`${btnClaro} cursor-pointer`}>
                           <Camera className="w-5 h-5" /> {busy ? "Enviando foto…" : arquivos[idx] ? `Foto pronta (${fmtKB(arquivos[idx].size)}) — trocar` : "Tirar foto e concluir etapa"}
                           <input type="file" accept="image/*" capture="environment" className="hidden"
-                            onChange={(e) => { const f = e.target.files?.[0]; if (f) { setArquivos((a) => ({ ...a, [idx]: f })); concluirEtapa(idx, f); } e.target.value = ""; }} />
+                            onChange={(e) => { const f = e.target.files?.[0]; if (f) { setArquivos((a) => ({ ...a, [idx]: f })); try { setPreviews((p) => ({ ...p, [idx]: URL.createObjectURL(f) })); } catch {} concluirEtapa(idx, f); } e.target.value = ""; }} />
                         </label>
                       )}
                       <button className={btnVerde} disabled={busy || bloqueadaContato || (etapa.foto && !arquivos[idx])} onClick={() => concluirEtapa(idx)}>
