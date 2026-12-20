@@ -127,6 +127,26 @@ const btnGrande = "w-full min-h-[56px] rounded-2xl font-semibold text-base flex 
 const btnVerde = `${btnGrande} bg-[#2E7D32] hover:bg-[#35913B] text-white shadow-[0_10px_24px_rgba(46,125,50,.28)] disabled:opacity-40 disabled:shadow-none`;
 const btnClaro = `${btnGrande} bg-white/80 hover:bg-white text-[#1B3A1F] border border-[#2E7D32]/25 disabled:opacity-40`;
 const card = "bg-white/75 backdrop-blur-xl border border-white shadow-[0_18px_44px_rgba(27,58,31,.10)] rounded-3xl p-4 sm:p-5";
+
+// Campo numerico de celular: texto com teclado numerico (sem setinhas de
+// spinner), aceita virgula e Enter avanca para o proximo campo sem fechar
+// o teclado.
+const limparNumero = (v, decimal = true) => {
+  let s = String(v ?? "").replace(/[^\d.,]/g, "");
+  if (!decimal) return s.replace(/[.,]/g, "");
+  const i = s.search(/[.,]/);
+  if (i >= 0) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/[.,]/g, "");
+  return s;
+};
+const avancarComEnter = (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const els = [...document.querySelectorAll("input:not([type=hidden]):not([type=file]), select, textarea")]
+    .filter((el) => !el.disabled && el.offsetParent !== null);
+  const next = els[els.indexOf(e.currentTarget) + 1];
+  if (next) { next.focus(); if (next.select) next.select(); }
+};
+
 const inputCls = "w-full min-h-[52px] rounded-2xl border border-[#2E7D32]/25 bg-white px-4 py-3 text-base text-[#14261A] focus:outline-none focus:border-[#2E7D32]";
 const labelCls = "block text-sm font-semibold text-[#33513A] mb-1.5";
 
@@ -613,21 +633,21 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
               {SUPERFICIES.map((s) => <option key={s}>{s}</option>)}
             </select></div>
           <div><label className={labelCls}>Largura do tatame (m)</label>
-            <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={largura} onChange={(e) => mudarLargura(e.target.value)} placeholder="Ex.: 12" /></div>
+            <input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} className={inputCls} value={largura} onChange={(e) => mudarLargura(limparNumero(e.target.value))} placeholder="Ex.: 12" /></div>
           <div><label className={labelCls}>Comprimento do tatame (m)</label>
-            <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={comprimento} onChange={(e) => mudarComprimento(e.target.value)} placeholder="Ex.: 8" /></div>
+            <input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} className={inputCls} value={comprimento} onChange={(e) => mudarComprimento(limparNumero(e.target.value))} placeholder="Ex.: 8" /></div>
           <div><label className={labelCls}>Metragem (m²){autoM2 && !metragemManual ? " · automática" : metragemManual ? " · área útil manual" : ""}</label>
-            <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={metragem} onChange={(e) => mudarMetragem(e.target.value)} placeholder="Ex.: 120" />
+            <input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} className={inputCls} value={metragem} onChange={(e) => mudarMetragem(limparNumero(e.target.value))} placeholder="Ex.: 120" />
             {autoM2 ? <p className="text-xs text-[#4A6B52] mt-1.5">{fmtNum(largN)} × {fmtNum(compN)} m = <b>{fmtNum(autoM2)} m²</b>{metragemManual ? <> · ajustada à mão para a área útil (L/pilastras) — não muda sozinha. <button type="button" onClick={usarMetragemAuto} className="font-bold text-[#2E7D32] underline underline-offset-2">Usar {fmtNum(autoM2)} m²</button></> : " · preenche sozinha; se for em L, ajuste para a área útil."}</p> : null}</div>
           <div><label className={labelCls}>Tempo de contato (minutos)</label>
-            <input type="number" inputMode="numeric" min="0" className={inputCls} value={contatoMin} onChange={(e) => setContatoMin(e.target.value)} /></div>
+            <input type="text" inputMode="numeric" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} className={inputCls} value={contatoMin} onChange={(e) => setContatoMin(limparNumero(e.target.value, false))} /></div>
           <details className="sm:col-span-2 rounded-2xl border border-[#2E7D32]/20 bg-white/60 px-4 py-3">
             <summary className="font-bold text-sm text-[#33513A] cursor-pointer min-h-[44px] flex items-center">Mapa de quadrantes (opcional — padrão é só por fases)</summary>
             <div className="grid sm:grid-cols-2 gap-4 mt-3">
           <div><label className={labelCls}>Colunas da grade (A, B, C…)</label>
-            <input type="number" inputMode="numeric" min="1" max="26" className={inputCls} value={colunas} onChange={(e) => setColunas(e.target.value)} /></div>
+            <input type="text" inputMode="numeric" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} className={inputCls} value={colunas} onChange={(e) => setColunas(limparNumero(e.target.value, false))} /></div>
           <div><label className={labelCls}>Linhas da grade (1, 2, 3…)</label>
-            <input type="number" inputMode="numeric" min="1" max="30" className={inputCls} value={linhas} onChange={(e) => setLinhas(e.target.value)} /></div>
+            <input type="text" inputMode="numeric" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} className={inputCls} value={linhas} onChange={(e) => setLinhas(limparNumero(e.target.value, false))} /></div>
         </div>
         {(sugCols || sugLins) && (
           <div className="rounded-2xl bg-[#E7F4E4] border border-[#2E7D32]/25 px-4 py-3 text-sm text-[#1B3A1F]">
@@ -946,12 +966,12 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
             <p className="text-sm text-[#4A6B52] mt-1">Meça com trena laser na primeira visita. A metragem calcula sozinha; se o professor falar a metragem, jogue direto no campo.</p>
             <div className="grid grid-cols-2 gap-3 mt-3">
               <div><label className={labelCls}>Largura (m)</label>
-                <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={largura} onChange={(e) => mudarLargura(e.target.value)} placeholder="Ex.: 12,5" /></div>
+                <input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} className={inputCls} value={largura} onChange={(e) => mudarLargura(limparNumero(e.target.value))} placeholder="Ex.: 12,5" /></div>
               <div><label className={labelCls}>Comprimento (m)</label>
-                <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={comprimento} onChange={(e) => mudarComprimento(e.target.value)} placeholder="Ex.: 8" /></div>
+                <input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} className={inputCls} value={comprimento} onChange={(e) => mudarComprimento(limparNumero(e.target.value))} placeholder="Ex.: 8" /></div>
             </div>
             <div className="mt-3"><label className={labelCls}>Metragem (m²){autoM2 && !metragemManual ? " · automática" : metragemManual ? " · área útil manual" : ""}</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={metragem} onChange={(e) => mudarMetragem(e.target.value)} placeholder="Ex.: 120" />
+              <input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} className={inputCls} value={metragem} onChange={(e) => mudarMetragem(limparNumero(e.target.value))} placeholder="Ex.: 120" />
               {autoM2 ? <p className="text-xs text-[#4A6B52] mt-1.5">{fmtNum(largN)} × {fmtNum(compN)} m = <b>{fmtNum(autoM2)} m²</b>{metragemManual ? <> · ajustada à mão para a área útil (L/pilastras) — não muda sozinha. <button type="button" onClick={usarMetragemAuto} className="font-bold text-[#2E7D32] underline underline-offset-2">Usar {fmtNum(autoM2)} m²</button></> : " · preenche sozinha; se for em L, ajuste para a área útil."}</p> : null}
             </div>
             {modo !== "fases" && (sugCols || sugLins) && (

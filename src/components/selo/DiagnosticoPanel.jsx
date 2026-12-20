@@ -14,7 +14,28 @@ const VENT = { Excelente: 0, Boa: 3, Regular: 7, Ruim: 10 };
 const PISO_DEFAULT = "Tatame de lona/vinil";
 const PISOS = [PISO_DEFAULT, "Tatame EVA", "Piso vinílico (dança/pilates)", "Madeira (dança)", "Borracha (musculação)", "Outro"];
 
-const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const num = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
+
+// Campo numerico de celular: texto com teclado numerico (sem setinhas de
+// spinner), aceita virgula e Enter avanca para o proximo campo sem fechar
+// o teclado.
+const limparNumero = (v, decimal = true) => {
+  let s = String(v ?? "").replace(/[^\d.,]/g, "");
+  if (!decimal) return s.replace(/[.,]/g, "");
+  const i = s.search(/[.,]/);
+  if (i >= 0) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/[.,]/g, "");
+  return s;
+};
+const avancarComEnter = (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const els = [...document.querySelectorAll("input:not([type=hidden]):not([type=file]), select, textarea")]
+    .filter((el) => !el.disabled && el.offsetParent !== null);
+  const next = els[els.indexOf(e.currentTarget) + 1];
+  if (next) { next.focus(); if (next.select) next.select(); }
+};
+
+const brl = (v) => (num(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 // Planos/simulator (nomes/faixas provisórios, editáveis; aprovação do Raphael pendente).
 // Fatores sobre o preço-base/m² da calculadora, nesta ordem: semanal, quinzenal,
@@ -36,21 +57,21 @@ const PACOTES = [
 ];
 // Preço-base por m² a partir dos parâmetros (sem deslocamento), igual à planilha.
 const baseM2Params = (p) => {
-  const maoObra = (Number(p.min_m2) / 60) * Number(p.valor_hora) * Number(p.equipe || 1);
-  const produtos = (Number(p.detergente_ml) / 1000) * Number(p.detergente_preco)
-    + (Number(p.quaternario_ml) / 1000) * Number(p.quaternario_preco);
-  return (maoObra + produtos) * (1 + Number(p.margem) / 100);
+  const maoObra = (num(p.min_m2) / 60) * num(p.valor_hora) * num(p.equipe || 1);
+  const produtos = (num(p.detergente_ml) / 1000) * num(p.detergente_preco)
+    + (num(p.quaternario_ml) / 1000) * num(p.quaternario_preco);
+  return (maoObra + produtos) * (1 + num(p.margem) / 100);
 };
 const faixaPacote = (pacote, baseM2, area, deslocamento = 0) => ({
-  m2Min: baseM2 * pacote.min, m2Max: baseM2 * pacote.max,
-  totalMin: baseM2 * pacote.min * area + Number(deslocamento || 0),
-  totalMax: baseM2 * pacote.max * area + Number(deslocamento || 0),
+  m2Min: baseM2 * num(pacote.min), m2Max: baseM2 * num(pacote.max),
+  totalMin: baseM2 * num(pacote.min) * area + num(deslocamento || 0),
+  totalMax: baseM2 * num(pacote.max) * area + num(deslocamento || 0),
 });
 
 function calcular(f, p) {
-  const area = Number(f.area) || 0;
-  const alunos = Number(f.alunos_dia) || 0;
-  const aulas = Number(f.aulas_dia) || 0;
+  const area = num(f.area) || 0;
+  const alunos = num(f.alunos_dia) || 0;
+  const aulas = num(f.aulas_dia) || 0;
   let score = 0;
   score += area <= 80 ? 5 : area <= 120 ? 10 : 15;
   score += alunos <= 50 ? 5 : alunos <= 100 ? 10 : alunos <= 200 ? 20 : 30;
@@ -64,13 +85,13 @@ function calcular(f, p) {
   const plano = score <= 30 ? "Plano Essencial" : score <= 60 ? "Plano Performance" : "Plano Elite";
   const visitas = score <= 30 ? 2 : score <= 60 ? 3 : 5;
   const risco = score <= 30 ? "Baixo" : score <= 60 ? "Moderado" : score <= 90 ? "Alto" : "Crítico";
-  const minutos = area * Number(p.min_m2);
-  const litros = (area * (Number(p.detergente_ml) + Number(p.quaternario_ml))) / 1000;
-  const maoObra = (minutos / 60) * Number(p.valor_hora) * Number(p.equipe || 1);
-  const produtos = (area * Number(p.detergente_ml) / 1000) * Number(p.detergente_preco)
-    + (area * Number(p.quaternario_ml) / 1000) * Number(p.quaternario_preco);
-  const custo = maoObra + produtos + Number(p.deslocamento);
-  const precoVisita = custo * (1 + Number(p.margem) / 100);
+  const minutos = area * num(p.min_m2);
+  const litros = (area * (num(p.detergente_ml) + num(p.quaternario_ml))) / 1000;
+  const maoObra = (minutos / 60) * num(p.valor_hora) * num(p.equipe || 1);
+  const produtos = (area * num(p.detergente_ml) / 1000) * num(p.detergente_preco)
+    + (area * num(p.quaternario_ml) / 1000) * num(p.quaternario_preco);
+  const custo = maoObra + produtos + num(p.deslocamento);
+  const precoVisita = custo * (1 + num(p.margem) / 100);
   const contrato = precoVisita * visitas * 4.33;
   return { score, plano, visitas, risco, minutos, litros, custo, precoVisita, contrato };
 }
@@ -97,7 +118,7 @@ export default function DiagnosticoPanel() {
     try {
       const saved = JSON.parse(localStorage.getItem("gr-faixas-planos") || "null");
       if (Array.isArray(saved) && saved.length === PACOTES.length) {
-        return PACOTES.map((pac, i) => ({ ...pac, min: Number(saved[i]?.min) || pac.min, max: Number(saved[i]?.max) || pac.max }));
+        return PACOTES.map((pac, i) => ({ ...pac, min: num(saved[i]?.min) || pac.min, max: num(saved[i]?.max) || pac.max }));
       }
     } catch (e) { /* usa padrão */ }
     return PACOTES;
@@ -105,7 +126,7 @@ export default function DiagnosticoPanel() {
   const setFator = (i, k, v) => {
     const next = pacotes.map((pac, j) => (j === i ? { ...pac, [k]: v } : pac));
     setPacotes(next);
-    try { localStorage.setItem("gr-faixas-planos", JSON.stringify(next.map(({ min, max }) => ({ min: Number(min) || 0, max: Number(max) || 0 })))); } catch (e) { /* sem persistir */ }
+    try { localStorage.setItem("gr-faixas-planos", JSON.stringify(next.map(({ min, max }) => ({ min: num(min) || 0, max: num(max) || 0 })))); } catch (e) { /* sem persistir */ }
   };
 
   const r = useMemo(() => calcular(form, params), [form, params]);
@@ -130,7 +151,7 @@ export default function DiagnosticoPanel() {
     try {
       await db.entities.Diagnosticos.create({
         ...form,
-        area: Number(form.area), alunos_dia: Number(form.alunos_dia) || 0, aulas_dia: Number(form.aulas_dia) || 0,
+        area: num(form.area), alunos_dia: num(form.alunos_dia) || 0, aulas_dia: num(form.aulas_dia) || 0,
         score: r.score, risco: r.risco, plano: r.plano, visitas_semana: r.visitas,
         preco_visita: Math.round(r.precoVisita * 100) / 100,
         contrato_mensal: Math.round(r.contrato * 100) / 100,
@@ -145,11 +166,11 @@ export default function DiagnosticoPanel() {
   const salvarParams = async () => {
     try {
       await db.entities.ParametrosPreco.update(1, {
-        valor_hora: Number(params.valor_hora), equipe: Number(params.equipe),
-        deslocamento: Number(params.deslocamento), margem: Number(params.margem),
-        min_m2: Number(params.min_m2),
-        detergente_preco: Number(params.detergente_preco), detergente_ml: Number(params.detergente_ml),
-        quaternario_preco: Number(params.quaternario_preco), quaternario_ml: Number(params.quaternario_ml),
+        valor_hora: num(params.valor_hora), equipe: num(params.equipe),
+        deslocamento: num(params.deslocamento), margem: num(params.margem),
+        min_m2: num(params.min_m2),
+        detergente_preco: num(params.detergente_preco), detergente_ml: num(params.detergente_ml),
+        quaternario_preco: num(params.quaternario_preco), quaternario_ml: num(params.quaternario_ml),
       });
       setMsg("Parâmetros salvos ✅");
     } catch (e) { setMsg("Erro: " + (e.message || e)); }
@@ -158,8 +179,8 @@ export default function DiagnosticoPanel() {
   const remover = async (id) => { await db.entities.Diagnosticos.delete(id); load(); };
 
   const gerarOrcamento = (d) => {
-    const areaNum = Number(d.area) || 0;
-    const baseM2 = baseM2Params(params) || (areaNum ? (Number(d.preco_visita) || 0) / areaNum : 0);
+    const areaNum = num(d.area) || 0;
+    const baseM2 = baseM2Params(params) || (areaNum ? (num(d.preco_visita) || 0) / areaNum : 0);
     const pacotesRows = pacotes.map((pacote) => {
       const f = faixaPacote(pacote, baseM2, areaNum);
       return `<tr><td><b>${pacote.nome}</b> — ${pacote.cadencia}<br><small>${pacote.inclui}</small></td><td>${brl(f.m2Min)}–${brl(f.m2Max)}/m²<br><b>${brl(f.totalMin)}–${brl(f.totalMax)}</b></td></tr>`;
@@ -214,8 +235,8 @@ td:last-child{text-align:right;color:#fff}
   const Num = ({ label, k, ph }) => (
     <div>
       <Label className="text-white/60 text-xs">{label}</Label>
-      <Input type="number" inputMode="decimal" placeholder={ph} value={form[k]}
-        onChange={(e) => set(k, e.target.value)}
+      <Input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} placeholder={ph} value={form[k]}
+        onChange={(e) => set(k, limparNumero(e.target.value))}
         className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
     </div>
   );
@@ -242,8 +263,8 @@ td:last-child{text-align:right;color:#fff}
             ["quaternario_preco", "Quaternário 5ª geração (R$/L)"], ["quaternario_ml", "Quaternário (mL/m²)"]].map(([k, label]) => (
             <div key={k}>
               <Label className="text-white/60 text-xs">{label}</Label>
-              <Input type="number" inputMode="decimal" value={params[k]}
-                onChange={(e) => setParams({ ...params, [k]: e.target.value })}
+              <Input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} value={params[k]}
+                onChange={(e) => setParams({ ...params, [k]: limparNumero(e.target.value) })}
                 className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
             </div>
           ))}
@@ -306,19 +327,19 @@ td:last-child{text-align:right;color:#fff}
         <div className="grid grid-cols-2 gap-3 mt-3 max-w-md">
           <div>
             <Label className="text-white/60 text-xs">Área útil do tatame (m²)</Label>
-            <Input type="number" inputMode="decimal" value={simArea} onChange={(e) => setSimArea(e.target.value)}
+            <Input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} value={simArea} onChange={(e) => setSimArea(limparNumero(e.target.value))}
               className="bg-[#0A0F09] border-[#6FA84A]/70 text-white mt-1 text-lg font-bold" />
           </div>
           <div>
             <Label className="text-white/60 text-xs">Deslocamento/visita (R$, opcional)</Label>
-            <Input type="number" inputMode="decimal" value={simDesloc} onChange={(e) => setSimDesloc(e.target.value)}
+            <Input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} value={simDesloc} onChange={(e) => setSimDesloc(limparNumero(e.target.value))}
               className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1 text-lg" />
           </div>
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3">
           {pacotes.map((pacote) => {
-            const areaNum = Number(String(simArea).replace(",", ".")) || 0;
-            const f = faixaPacote(pacote, baseM2Params(params), areaNum, Number(String(simDesloc).replace(",", ".")) || 0);
+            const areaNum = num(simArea) || 0;
+            const f = faixaPacote(pacote, baseM2Params(params), areaNum, num(simDesloc) || 0);
             return (
               <div key={pacote.nome + pacote.cadencia} className="border border-[#3A3A3C]/50 rounded-lg p-3">
                 <p className="text-white text-sm font-semibold">{pacote.cadencia} <span className="text-white/50 font-normal">· {pacote.nome}</span></p>
@@ -340,14 +361,14 @@ td:last-child{text-align:right;color:#fff}
               <div key={pacote.cadencia} className="flex items-end gap-2">
                 <div className="flex-1">
                   <Label className="text-white/60 text-xs">{pacote.cadencia} · fator mín.</Label>
-                  <Input type="number" inputMode="decimal" step="0.01" value={pacote.min}
-                    onChange={(e) => setFator(i, "min", e.target.value)}
+                  <Input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} value={pacote.min}
+                    onChange={(e) => setFator(i, "min", limparNumero(e.target.value))}
                     className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
                 </div>
                 <div className="flex-1">
                   <Label className="text-white/60 text-xs">fator máx.</Label>
-                  <Input type="number" inputMode="decimal" step="0.01" value={pacote.max}
-                    onChange={(e) => setFator(i, "max", e.target.value)}
+                  <Input type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" onKeyDown={avancarComEnter} value={pacote.max}
+                    onChange={(e) => setFator(i, "max", limparNumero(e.target.value))}
                     className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
                 </div>
               </div>
