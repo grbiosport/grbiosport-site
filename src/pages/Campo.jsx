@@ -33,6 +33,11 @@ const fmtData = (v) => {
   return isNaN(d) ? "—" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 const fmtKB = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+// Medidas: aceita vírgula ou ponto; metragem automática é largura ×
+// comprimento, mas pode ser ajustada à mão para a área útil (formato L).
+const parseNum = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
+const fmtNum = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
+const metragemAuto = (larg, comp) => (larg > 0 && comp > 0 ? Math.round(larg * comp * 100) / 100 : 0);
 const mmss = (seg) => `${String(Math.floor(seg / 60)).padStart(2, "0")}:${String(seg % 60).padStart(2, "0")}`;
 
 // Cronômetro do serviço inteiro: começa na primeira foto (ampla ou de
@@ -490,6 +495,7 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   });
   const [superficie, setSuperficie] = useState("Lona/vinil");
   const [metragem, setMetragem] = useState("");
+  const [metragemManual, setMetragemManual] = useState(false);
   const [largura, setLargura] = useState("");
   const [comprimento, setComprimento] = useState("");
   const [colunas, setColunas] = useState(6);
@@ -497,8 +503,15 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   const [fora, setFora] = useState(() => new Set()); // celulas sem tatame (formato L/irregular)
   const colsN = Math.min(26, Math.max(1, Number(colunas) || 1));
   const linsN = Math.min(30, Math.max(1, Number(linhas) || 1));
-  const largN = Number(String(largura).replace(",", ".")) || 0;
-  const compN = Number(String(comprimento).replace(",", ".")) || 0;
+  const largN = parseNum(largura);
+  const compN = parseNum(comprimento);
+  const autoM2 = metragemAuto(largN, compN);
+  // Digitar largura/comprimento preenche a metragem na hora (10×15=150),
+  // a menos que ela tenha sido ajustada à mão para a área útil do L.
+  const mudarLargura = (v) => { setLargura(v); if (!metragemManual) { const a = metragemAuto(parseNum(v), compN); setMetragem(a ? fmtNum(a) : ""); } };
+  const mudarComprimento = (v) => { setComprimento(v); if (!metragemManual) { const a = metragemAuto(largN, parseNum(v)); setMetragem(a ? fmtNum(a) : ""); } };
+  const mudarMetragem = (v) => { setMetragem(v); setMetragemManual(true); };
+  const usarMetragemAuto = () => { setMetragemManual(false); setMetragem(autoM2 ? fmtNum(autoM2) : ""); };
   // Zona ideal ~3x3 m: nem grande demais para esquecer trecho, nem
   // pequena demais para virar burocracia de fotos.
   const sugCols = largN > 0 ? Math.min(26, Math.max(1, Math.ceil(largN / 3))) : null;
@@ -506,7 +519,6 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   const aplicarSugestao = () => {
     if (sugCols) setColunas(sugCols);
     if (sugLins) setLinhas(sugLins);
-    if (largN > 0 && compN > 0 && !metragem) setMetragem(String(Math.round(largN * compN)));
     setFora(new Set());
   };
   const alternarFora = (codigo) => setFora((f) => { const n = new Set(f); n.has(codigo) ? n.delete(codigo) : n.add(codigo); return n; });
@@ -531,7 +543,7 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
         superficie,
         largura_m: largN > 0 ? largN : null,
         comprimento_m: compN > 0 ? compN : null,
-        metragem_m2: metragem ? Number(metragem) : (largN > 0 && compN > 0 ? Math.round(largN * compN) : null),
+        metragem_m2: parseNum(metragem) > 0 ? parseNum(metragem) : (autoM2 || null),
         colunas: cols, linhas: lins,
         contato_minimo_seg: Math.max(0, Math.round((Number(contatoMin) || 0) * 60)),
         observacoes: obs.trim() || null,
@@ -574,11 +586,12 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
               {SUPERFICIES.map((s) => <option key={s}>{s}</option>)}
             </select></div>
           <div><label className={labelCls}>Largura do tatame (m)</label>
-            <input type="number" inputMode="decimal" min="0" className={inputCls} value={largura} onChange={(e) => setLargura(e.target.value)} placeholder="Ex.: 12" /></div>
+            <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={largura} onChange={(e) => mudarLargura(e.target.value)} placeholder="Ex.: 12" /></div>
           <div><label className={labelCls}>Comprimento do tatame (m)</label>
-            <input type="number" inputMode="decimal" min="0" className={inputCls} value={comprimento} onChange={(e) => setComprimento(e.target.value)} placeholder="Ex.: 8" /></div>
-          <div><label className={labelCls}>Metragem (m²)</label>
-            <input type="number" inputMode="decimal" min="0" className={inputCls} value={metragem} onChange={(e) => setMetragem(e.target.value)} placeholder={largN && compN ? String(Math.round(largN * compN)) : "Ex.: 120"} /></div>
+            <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={comprimento} onChange={(e) => mudarComprimento(e.target.value)} placeholder="Ex.: 8" /></div>
+          <div><label className={labelCls}>Metragem (m²){autoM2 && !metragemManual ? " · automática" : metragemManual ? " · área útil manual" : ""}</label>
+            <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={metragem} onChange={(e) => mudarMetragem(e.target.value)} placeholder="Ex.: 120" />
+            {autoM2 ? <p className="text-xs text-[#4A6B52] mt-1.5">{fmtNum(largN)} × {fmtNum(compN)} m = <b>{fmtNum(autoM2)} m²</b>{metragemManual ? <> · ajustada à mão para a área útil (L/pilastras) — não muda sozinha. <button type="button" onClick={usarMetragemAuto} className="font-bold text-[#2E7D32] underline underline-offset-2">Usar {fmtNum(autoM2)} m²</button></> : " · preenche sozinha; se for em L, ajuste para a área útil."}</p> : null}</div>
           <div><label className={labelCls}>Tempo de contato (minutos)</label>
             <input type="number" inputMode="numeric" min="0" className={inputCls} value={contatoMin} onChange={(e) => setContatoMin(e.target.value)} /></div>
           <div><label className={labelCls}>Colunas da grade (A, B, C…)</label>
@@ -622,9 +635,21 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
   const [previewChegada, setPreviewChegada] = useState(null);
   const [largura, setLargura] = useState(ordem.largura_m ? String(ordem.largura_m).replace(".", ",") : "");
   const [comprimento, setComprimento] = useState(ordem.comprimento_m ? String(ordem.comprimento_m).replace(".", ",") : "");
+  const [metragem, setMetragem] = useState(ordem.metragem_m2 ? String(ordem.metragem_m2).replace(".", ",") : "");
+  // Se a metragem salva difere de largura × comprimento, ela foi ajustada
+  // à mão (área útil do L): mudar as medidas não sobrescreve esse ajuste.
+  const [metragemManual, setMetragemManual] = useState(() => {
+    const auto = metragemAuto(parseNum(ordem.largura_m), parseNum(ordem.comprimento_m));
+    return Boolean(ordem.metragem_m2 && auto && Math.abs(parseNum(ordem.metragem_m2) - auto) > 0.01);
+  });
   const fundoMapa = previewChegada || fotoChegada;
-  const largN = Number(String(largura).replace(",", ".")) || 0;
-  const compN = Number(String(comprimento).replace(",", ".")) || 0;
+  const largN = parseNum(largura);
+  const compN = parseNum(comprimento);
+  const autoM2 = metragemAuto(largN, compN);
+  const mudarLargura = (v) => { setLargura(v); if (!metragemManual) { const a = metragemAuto(parseNum(v), compN); setMetragem(a ? fmtNum(a) : ""); } };
+  const mudarComprimento = (v) => { setComprimento(v); if (!metragemManual) { const a = metragemAuto(largN, parseNum(v)); setMetragem(a ? fmtNum(a) : ""); } };
+  const mudarMetragem = (v) => { setMetragem(v); setMetragemManual(true); };
+  const usarMetragemAuto = () => { setMetragemManual(false); setMetragem(autoM2 ? fmtNum(autoM2) : ""); };
   const sugCols = largN > 0 ? Math.min(26, Math.max(1, Math.ceil(largN / 3))) : null;
   const sugLins = compN > 0 ? Math.min(30, Math.max(1, Math.ceil(compN / 3))) : null;
   const gradeMuda = (sugCols && sugCols !== ordem.colunas) || (sugLins && sugLins !== ordem.linhas);
@@ -658,7 +683,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
     if (!(largN > 0 && compN > 0)) { setErro("Coloque largura e comprimento do tatame, em metros."); return; }
     setBusy(true); setErro("");
     try {
-      const patch = { largura_m: largN, comprimento_m: compN, metragem_m2: Math.round(largN * compN) };
+      const patch = { largura_m: largN, comprimento_m: compN, metragem_m2: parseNum(metragem) > 0 ? parseNum(metragem) : autoM2 };
       if (gradeMuda && !jaTrabalhou) {
         const cols = sugCols || ordem.colunas;
         const lins = sugLins || ordem.linhas;
@@ -679,8 +704,8 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
       const { data, error } = await supabase.from("ordens_servico").update(patch).eq("id", ordem.id).select().single();
       if (error) throw error;
       setAviso(gradeMuda && jaTrabalhou
-        ? `Medidas salvas: ${String(largN).replace(".", ",")}×${String(compN).replace(".", ",")} m. A grade não mudou porque já há zona trabalhada.`
-        : `Medidas salvas: ${String(largN).replace(".", ",")}×${String(compN).replace(".", ",")} m · grade ${data.colunas}×${data.linhas}. Confira o L em “Editar formato”.`);
+        ? `Medidas salvas: ${fmtNum(largN)}×${fmtNum(compN)} m = ${fmtNum(data.metragem_m2)} m². A grade não mudou porque já há zona trabalhada.`
+        : `Medidas salvas: ${fmtNum(largN)}×${fmtNum(compN)} m = ${fmtNum(data.metragem_m2)} m² · grade ${data.colunas}×${data.linhas}. Confira o L em “Editar formato”.`);
       await onOrdemAtualizada(data);
     } catch (e) { setErro(`Não foi possível salvar as medidas: ${e.message || e}`); }
     finally { setBusy(false); }
@@ -740,9 +765,13 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
             <p className="text-sm text-[#4A6B52] mt-1">Meça com trena laser na primeira visita. A grade se ajusta para zonas de ~3×3 m; o formato em L você acerta em “Editar formato”, desligando onde não há tatame.</p>
             <div className="grid grid-cols-2 gap-3 mt-3">
               <div><label className={labelCls}>Largura (m)</label>
-                <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={largura} onChange={(e) => setLargura(e.target.value)} placeholder="Ex.: 12,5" /></div>
+                <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={largura} onChange={(e) => mudarLargura(e.target.value)} placeholder="Ex.: 12,5" /></div>
               <div><label className={labelCls}>Comprimento (m)</label>
-                <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={comprimento} onChange={(e) => setComprimento(e.target.value)} placeholder="Ex.: 8" /></div>
+                <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={comprimento} onChange={(e) => mudarComprimento(e.target.value)} placeholder="Ex.: 8" /></div>
+            </div>
+            <div className="mt-3"><label className={labelCls}>Metragem (m²){autoM2 && !metragemManual ? " · automática" : metragemManual ? " · área útil manual" : ""}</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={metragem} onChange={(e) => mudarMetragem(e.target.value)} placeholder="Ex.: 120" />
+              {autoM2 ? <p className="text-xs text-[#4A6B52] mt-1.5">{fmtNum(largN)} × {fmtNum(compN)} m = <b>{fmtNum(autoM2)} m²</b>{metragemManual ? <> · ajustada à mão para a área útil (L/pilastras) — não muda sozinha. <button type="button" onClick={usarMetragemAuto} className="font-bold text-[#2E7D32] underline underline-offset-2">Usar {fmtNum(autoM2)} m²</button></> : " · preenche sozinha; se for em L, ajuste para a área útil."}</p> : null}
             </div>
             {(sugCols || sugLins) && (
               <p className="text-sm text-[#33513A] mt-2">Grade sugerida: <b>{sugCols || ordem.colunas}×{sugLins || ordem.linhas}</b>{gradeMuda && jaTrabalhou ? " — não muda agora, já há zona trabalhada; só as medidas são salvas." : gradeMuda ? " — ao salvar, a grade é regenerada mantendo o L." : " — é a grade atual."}</p>
