@@ -51,6 +51,13 @@ const fmtData = (v) => {
   const d = new Date(v);
   return isNaN(d) ? "—" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
+const fmtDataCurta = (v) => {
+  if (!v) return "—";
+  const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m && !String(v).includes("T")) return `${m[3]}/${m[2]}/${m[1]}`;
+  const d = new Date(v);
+  return isNaN(d) ? "—" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+};
 const fmtKB = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 // Medidas: aceita vírgula ou ponto; metragem automática é largura ×
 // comprimento, mas pode ser ajustada à mão para a área útil (formato L).
@@ -1489,7 +1496,7 @@ function Fechamento({ ordem, now, pasta, busy, setBusy, setErro, onVoltar, onCon
 
   return (
     <section className={card}>
-      <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Mapa</button>
+      <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Voltar</button>
       <h2 className="text-2xl font-extrabold tracking-tight mb-1">Fechamento</h2>
       <p className="text-sm text-[#4A6B52] mb-5">Mapa 100% conferido em {ordem.academia_nome}. Responsável assina na tela:</p>
       {duracaoServicoSeg(ordem, now) !== null && (
@@ -1525,6 +1532,12 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
   const [etapas, setEtapas] = useState([]);
   const [assinatura, setAssinatura] = useState(null);
   const academia = academias.find((a) => String(a.id) === String(ordem.academia_id));
+  const tituloDoc = `${ordem.academia_nome} — Relatório final de higienização — ${fmtDataCurta(ordem.concluida_em || ordem.data_agendada)}`;
+  useEffect(() => {
+    const anterior = document.title;
+    document.title = tituloDoc;
+    return () => { document.title = anterior; };
+  }, [tituloDoc]);
 
   useEffect(() => {
     (async () => {
@@ -1561,17 +1574,16 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
 
   const seloLink = academia?.slug ? `https://grbiosport.com.br/selo/${academia.slug}` : null;
   const whatsTexto = encodeURIComponent(
-    `Olá! A higienização de ${ordem.academia_nome} foi concluída pela GR BioSport em ${fmtData(ordem.concluida_em || ordem.data_agendada)}. ` +
-    `Todas as ${zonas.length} zonas foram conferidas, com fotos de antes/depois no relatório.` +
+    `Olá! ${tituloDoc}. ` +
+    `A higienização foi concluída pela GR BioSport, com todas as fases conferidas e fotos de antes/depois no relatório.` +
     (duracaoServicoSeg(ordem, Date.now()) !== null ? ` Tempo de serviço: ${fmtDuracao(duracaoServicoSeg(ordem, Date.now()))}.` : "") +
     (seloLink ? ` Selo de biossegurança verificável: ${seloLink}` : "")
   );
-  const cols = ordem.colunas || 6;
 
   return (
     <section>
       <div className="no-print flex flex-wrap gap-3 mb-5">
-        <button onClick={onVoltar} className={`${btnClaro} !w-auto flex-1`}><ArrowLeft className="w-5 h-5" /> Mapa</button>
+        <button onClick={onVoltar} className={`${btnClaro} !w-auto flex-1`}><ArrowLeft className="w-5 h-5" /> Voltar</button>
         <button onClick={() => window.print()} className={`${btnVerde} !w-auto flex-1`}><Printer className="w-5 h-5" /> Imprimir / salvar PDF</button>
         <a href={`https://wa.me/?text=${whatsTexto}`} target="_blank" rel="noreferrer" className={`${btnClaro} !w-auto flex-1`}><Share2 className="w-5 h-5" /> WhatsApp</a>
       </div>
@@ -1584,10 +1596,9 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
             <p className="text-sm text-[#4A6B52]" style={{ fontFamily: "'Cormorant Garamond',serif", fontStyle: "italic", fontSize: 17 }}>Biossegurança e higienização esportiva</p>
           </div>
         </div>
-        <h2 className="text-2xl font-extrabold tracking-tight mt-5">Relatório de higienização</h2>
-        <p className="mt-1 text-[#33513A]"><b>{ordem.academia_nome}</b> · {fmtData(ordem.concluida_em || ordem.data_agendada)}</p>
+        <h2 className="text-2xl font-extrabold tracking-tight mt-5">{tituloDoc}</h2>
         <p className="text-sm text-[#4A6B52] mt-1">
-          Superfície: {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · {zonas.length} zonas · tempo de contato mínimo de {Math.round((ordem.contato_minimo_seg || 600) / 60)} min
+          Superfície: {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · tempo de contato mínimo de {Math.round((ordem.contato_minimo_seg || 600) / 60)} min
           {ordem.iniciada_em ? ` · início ${fmtData(ordem.iniciada_em)}` : ""}{ordem.concluida_em ? ` · término ${fmtData(ordem.concluida_em)}` : ""}
           {duracaoServicoSeg(ordem, Date.now()) !== null ? <> · <b>tempo de serviço: {fmtDuracao(duracaoServicoSeg(ordem, Date.now()))}</b></> : ""}
         </p>
@@ -1595,17 +1606,10 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
         {(() => { const pano = [...fotos].reverse().find((f) => f.tipo === "panoramica"); return pano?.signed ? (
           <figure className="mt-6">
             <img src={pano.signed} alt="Foto ampla do tatame na chegada" className="w-full aspect-[16/9] object-cover rounded-2xl" />
-            <figcaption className="text-xs text-center text-[#4A6B52] mt-1">Foto ampla na chegada — o mapa de zonas foi montado sobre ela</figcaption>
+            <figcaption className="text-xs text-center text-[#4A6B52] mt-1">Foto ampla na chegada</figcaption>
           </figure>
         ) : null; })()}
 
-        <h3 className="font-bold mt-6 mb-2">Mapa de zonas</h3>
-        <div className="grid gap-1.5 max-w-md" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
-          {zonas.map((z) => (
-            <div key={z.id} className={`aspect-square rounded-lg flex items-center justify-center font-bold text-sm ${z.estado === "conferida" ? "bg-[#2E7D32] text-white" : "bg-[#E4EFE2] text-[#4A6B52]"}`}>{z.codigo}</div>
-          ))}
-        </div>
-        <p className="text-sm text-[#4A6B52] mt-2">{zonas.filter((z) => z.estado === "conferida").length}/{zonas.length} zonas conferidas.</p>
 
         <h3 className="font-bold mt-6 mb-2">Método aplicado</h3>
         <ol className="list-decimal ml-5 text-sm text-[#33513A] grid gap-1">
@@ -1634,14 +1638,14 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
 
         {porZona.some((p) => p.antes || p.depois || p.contatoMin !== null) && (
           <>
-            <h3 className="font-bold mt-6 mb-3">Antes / depois por zona</h3>
+            <h3 className="font-bold mt-6 mb-3">Antes / depois</h3>
             <div className="grid gap-5">
               {porZona.filter((p) => p.antes || p.depois).map((p) => (
                 <figure key={p.zona.id}>
-                  <figcaption className="text-sm font-bold mb-1.5">Zona {p.zona.codigo}{p.contatoMin !== null ? ` · contato de ${p.contatoMin} min` : ""}</figcaption>
+                  {p.contatoMin !== null && <figcaption className="text-sm font-bold mb-1.5">Tempo de contato cumprido: {p.contatoMin} min</figcaption>}
                   <div className="grid grid-cols-2 gap-2">
-                    {p.antes?.signed && <div><img src={p.antes.signed} alt={`Zona ${p.zona.codigo} antes`} className="w-full aspect-[4/3] object-cover rounded-2xl" /><p className="text-xs text-center text-[#4A6B52] mt-1">Antes</p></div>}
-                    {p.depois?.signed && <div><img src={p.depois.signed} alt={`Zona ${p.zona.codigo} depois`} className="w-full aspect-[4/3] object-cover rounded-2xl" /><p className="text-xs text-center text-[#4A6B52] mt-1">Depois</p></div>}
+                    {p.antes?.signed && <div><img src={p.antes.signed} alt="Antes da higienização" className="w-full aspect-[4/3] object-cover rounded-2xl" /><p className="text-xs text-center text-[#4A6B52] mt-1">Antes</p></div>}
+                    {p.depois?.signed && <div><img src={p.depois.signed} alt="Depois da higienização" className="w-full aspect-[4/3] object-cover rounded-2xl" /><p className="text-xs text-center text-[#4A6B52] mt-1">Depois</p></div>}
                   </div>
                 </figure>
               ))}
