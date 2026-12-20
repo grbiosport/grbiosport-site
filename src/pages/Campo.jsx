@@ -14,7 +14,7 @@ import {
 
 const ETAPAS = [
   { key: "aspiracao", titulo: "Aspiração seca", foto: "antes", fotoLabel: "Foto antes (obrigatória)" },
-  { key: "pre_limpeza", titulo: "Pré-limpeza de baixa umidade — frestas, emendas e bordas" },
+  { key: "pre_limpeza", titulo: "Escovação e pré-limpeza de baixa umidade — frestas, emendas e bordas" },
   { key: "extracao", titulo: "Extração", foto: "durante", fotoLabel: "Foto da extração (obrigatória)" },
   { key: "desinfeccao", titulo: "Desinfecção — inicia o tempo de contato" },
   { key: "excesso", titulo: "Remoção do excesso" },
