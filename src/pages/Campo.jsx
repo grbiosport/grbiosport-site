@@ -21,10 +21,11 @@ const ETAPAS = [
   { key: "secagem", titulo: "Secagem ventilada" },
   { key: "conferencia", titulo: "Conferência", foto: "depois", fotoLabel: "Foto depois (obrigatória)" },
 ];
-// Modo enxuto (serviço real): as mesmas chaves de etapas_zona, mas as
-// fases são do serviço inteiro. O operador toca no quadrante para marcar
-// a fase atual — sem abrir 7 etapas por zona. Secagem fecha a zona
-// (grava secagem + conferência, etapa_atual 7 = conferida, como antes).
+// Ultra enxuto (padrão do serviço real): só fases do serviço inteiro,
+// botões grandes sequenciais — aspiração ok, escovação ok, extração ok…
+// Mapa de quadrantes e detalhado (7 etapas/zona) são opções escondidas.
+// Mesmas chaves de etapas_zona; concluir a fase marca todas as zonas.
+// Secagem fecha as zonas (secagem + conferência, etapa_atual 7).
 const FASES = [
   { key: "aspiracao", titulo: "Aspiração seca", curto: "Aspiração", dica: "Aspiração geral a seco: paredes/placas e pilastras primeiro, depois o piso. Nada úmido ainda." },
   { key: "pre_limpeza", titulo: "Escovação e pré-limpeza", curto: "Escovação", dica: "Baixa umidade em frestas, emendas e bordas." },
@@ -461,7 +462,7 @@ function Hoje({ ordens, loading, busy, now, onNova, onGaleria, onAbrir, onExclui
   return (
     <section>
       <h2 className="text-2xl font-extrabold tracking-tight mb-1">Hoje e próximas</h2>
-      <p className="text-[#4A6B52] text-sm mb-5">Toque numa ordem: foto ampla, fases do serviço no mapa e fotos essenciais. Quadrante verde é quadrante pronto na fase — não repete.</p>
+      <p className="text-[#4A6B52] text-sm mb-5">Toque numa ordem: foto ampla, medidas e fases do serviço inteiro em botões grandes. Sem quadrante, sem firula.</p>
       <div className="grid sm:grid-cols-2 gap-3 mb-6">
         <button className={btnVerde} onClick={onNova}><Plus className="w-5 h-5" /> Nova ordem</button>
         <button className={btnClaro} onClick={onGaleria}><Images className="w-5 h-5" /> Banco de fotos antes/depois</button>
@@ -616,6 +617,9 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
             {autoM2 ? <p className="text-xs text-[#4A6B52] mt-1.5">{fmtNum(largN)} × {fmtNum(compN)} m = <b>{fmtNum(autoM2)} m²</b>{metragemManual ? <> · ajustada à mão para a área útil (L/pilastras) — não muda sozinha. <button type="button" onClick={usarMetragemAuto} className="font-bold text-[#2E7D32] underline underline-offset-2">Usar {fmtNum(autoM2)} m²</button></> : " · preenche sozinha; se for em L, ajuste para a área útil."}</p> : null}</div>
           <div><label className={labelCls}>Tempo de contato (minutos)</label>
             <input type="number" inputMode="numeric" min="0" className={inputCls} value={contatoMin} onChange={(e) => setContatoMin(e.target.value)} /></div>
+          <details className="sm:col-span-2 rounded-2xl border border-[#2E7D32]/20 bg-white/60 px-4 py-3">
+            <summary className="font-bold text-sm text-[#33513A] cursor-pointer min-h-[44px] flex items-center">Mapa de quadrantes (opcional — padrão é só por fases)</summary>
+            <div className="grid sm:grid-cols-2 gap-4 mt-3">
           <div><label className={labelCls}>Colunas da grade (A, B, C…)</label>
             <input type="number" inputMode="numeric" min="1" max="26" className={inputCls} value={colunas} onChange={(e) => setColunas(e.target.value)} /></div>
           <div><label className={labelCls}>Linhas da grade (1, 2, 3…)</label>
@@ -642,10 +646,12 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
             }))}
           </div>
         </div>
+          </details>
+        </div>
         <div><label className={labelCls}>Observações (opcional)</label>
           <textarea className={`${inputCls} min-h-[84px]`} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Acesso, horário, responsável no local…" /></div>
         <button className={btnVerde} disabled={busy} onClick={criar}>
-          {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <ClipboardList className="w-5 h-5" />} Criar ordem e gerar mapa
+          {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <ClipboardList className="w-5 h-5" />} Criar ordem e começar
         </button>
       </div>
     </section>
@@ -654,9 +660,8 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
 
 function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, now, user, pasta, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onOrdemAtualizada, onVoltar, onIniciar, onZona, onPrimeiraFoto, onFechamento, onRelatorio, onExcluir }) {
   const [editandoFormato, setEditandoFormato] = useState(false);
-  // Enxuto é o padrão do serviço real; detalhado (7 etapas/zona) fica
-  // como opção de POP/treinamento, sem apagar dado nenhum.
-  const [modo, setModo] = useState(() => { try { return localStorage.getItem("gr-campo-modo") || "enxuto"; } catch { return "enxuto"; } });
+  // Ultra enxuto (fases) é o padrão; mapa e detalhado são opções.
+  const [modo, setModo] = useState(() => { try { const m = localStorage.getItem("gr-campo-modo"); return ["fases", "enxuto", "detalhado"].includes(m) ? m : "fases"; } catch { return "fases"; } });
   const [faseSel, setFaseSel] = useState(null);
   const [enviandoFoto, setEnviandoFoto] = useState("");
   const trocarModo = (m) => { setModo(m); try { localStorage.setItem("gr-campo-modo", m); } catch {} };
@@ -701,29 +706,30 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
     ? Math.max(0, (ordem.contato_minimo_seg ?? 600) - Math.floor((now - contatoInicioMs) / 1000))
     : null;
 
-  const gravarFaseZonas = async (lista, marcar) => {
+  const gravarFaseZonas = async (lista, marcar, idx = faseIdx) => {
+    const faseAlvo = FASES[idx];
     const agora = new Date().toISOString();
     if (marcar) {
       const registros = lista.flatMap((z) => {
-        const base = [{ zona_id: z.id, etapa: fase.key, feita_em: agora, feita_por: user?.email || null, foto_url: null }];
-        if (fase.key === "secagem") base.push({ zona_id: z.id, etapa: "conferencia", feita_em: agora, feita_por: user?.email || null, foto_url: null });
+        const base = [{ zona_id: z.id, etapa: faseAlvo.key, feita_em: agora, feita_por: user?.email || null, foto_url: null }];
+        if (faseAlvo.key === "secagem") base.push({ zona_id: z.id, etapa: "conferencia", feita_em: agora, feita_por: user?.email || null, foto_url: null });
         return base;
       });
       const { error } = await supabase.from("etapas_zona").upsert(registros, { onConflict: "zona_id,etapa" });
       if (error) throw error;
     } else {
-      const chaves = fase.key === "secagem" ? [fase.key, "conferencia"] : [fase.key];
+      const chaves = faseAlvo.key === "secagem" ? [faseAlvo.key, "conferencia"] : [faseAlvo.key];
       const { error } = await supabase.from("etapas_zona").delete()
         .in("zona_id", lista.map((z) => z.id)).in("etapa", chaves);
       if (error) throw error;
     }
     await Promise.all(lista.map(async (z) => {
       const patch = marcar
-        ? { etapa_atual: fase.key === "secagem" ? 7 : faseIdx + 1,
-            estado: fase.key === "secagem" ? "conferida" : "em_andamento",
-            ...(fase.key === "secagem" ? { concluida_em: agora } : {}),
-            ...(fase.key === "desinfeccao" && !z.contato_iniciado_em ? { contato_iniciado_em: agora } : {}) }
-        : { etapa_atual: faseIdx, estado: faseIdx === 0 ? "pendente" : "em_andamento", concluida_em: null };
+        ? { etapa_atual: faseAlvo.key === "secagem" ? 7 : idx + 1,
+            estado: faseAlvo.key === "secagem" ? "conferida" : "em_andamento",
+            ...(faseAlvo.key === "secagem" ? { concluida_em: agora } : {}),
+            ...(faseAlvo.key === "desinfeccao" && !z.contato_iniciado_em ? { contato_iniciado_em: agora } : {}) }
+        : { etapa_atual: idx, estado: idx === 0 ? "pendente" : "em_andamento", concluida_em: null };
       const { error } = await supabase.from("zonas").update(patch).eq("id", z.id);
       if (error) throw error;
     }));
@@ -770,6 +776,27 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
       setAviso(marcar ? `${fase.titulo}: ${lista.length} zona(s) marcadas de uma vez ✓` : `${fase.titulo} desmarcada em ${lista.length} zona(s).`);
       await onRecarregar();
     } catch (e) { setErro(`Não foi possível atualizar as zonas: ${e.message || e}`); }
+    finally { setBusy(false); }
+  };
+
+  // Ultra enxuto: um toque conclui a fase no serviço inteiro.
+  const alternarFaseServico = async (idx, marcar) => {
+    if (ordem.status === "concluida") { setAviso("Ordem concluída — fases travadas."); return; }
+    const f = FASES[idx];
+    if (marcar && f.key === "excesso" && contatoRestante > 0) {
+      setErro(`Tempo de contato ainda correndo: faltam ${mmss(contatoRestante)}. A remoção do excesso libera ao zerar.`); return;
+    }
+    if (!marcar && f.key === "secagem" && !window.confirm("Reabrir a secagem/conferência do serviço inteiro?")) return;
+    const lista = zonasAtivasMapa.filter((z) => marcar
+      ? (z.etapa_atual || 0) <= idx
+      : (z.etapa_atual || 0) > idx);
+    if (!lista.length) return;
+    setBusy(true); setErro("");
+    try {
+      await gravarFaseZonas(lista, marcar, idx);
+      setAviso(marcar ? `${f.titulo} ✓ — próxima fase liberada.` : `${f.titulo} desmarcada.`);
+      await onRecarregar();
+    } catch (e) { setErro(`Não foi possível ${marcar ? "concluir" : "desmarcar"} a fase: ${e.message || e}`); }
     finally { setBusy(false); }
   };
 
@@ -823,7 +850,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
     setBusy(true); setErro("");
     try {
       const patch = { largura_m: largN, comprimento_m: compN, metragem_m2: parseNum(metragem) > 0 ? parseNum(metragem) : autoM2 };
-      if (gradeMuda && !jaTrabalhou) {
+      if (modo !== "fases" && gradeMuda && !jaTrabalhou) {
         const cols = sugCols || ordem.colunas;
         const lins = sugLins || ordem.linhas;
         if (!window.confirm(`Ajustar a grade para ${cols}×${lins} (zonas de ~3×3 m)? As células fora do tatame são mantidas pelo código.`)) { setBusy(false); return; }
@@ -844,7 +871,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
       if (error) throw error;
       setAviso(gradeMuda && jaTrabalhou
         ? `Medidas salvas: ${fmtNum(largN)}×${fmtNum(compN)} m = ${fmtNum(data.metragem_m2)} m². A grade não mudou porque já há zona trabalhada.`
-        : `Medidas salvas: ${fmtNum(largN)}×${fmtNum(compN)} m = ${fmtNum(data.metragem_m2)} m² · grade ${data.colunas}×${data.linhas}. Confira o L em “Editar formato”.`);
+        : `Medidas salvas: ${fmtNum(largN)}×${fmtNum(compN)} m = ${fmtNum(data.metragem_m2)} m².`);
       await onOrdemAtualizada(data);
     } catch (e) { setErro(`Não foi possível salvar as medidas: ${e.message || e}`); }
     finally { setBusy(false); }
@@ -879,20 +906,20 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
         <h2 className="text-2xl font-extrabold tracking-tight">{ordem.academia_nome}</h2>
         <p className="text-sm text-[#4A6B52] mt-1">{fmtData(ordem.data_agendada)} · {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · contato mínimo {Math.round((ordem.contato_minimo_seg || 600) / 60)} min</p>
         <div className="mt-4 h-4 rounded-full bg-[#DCEBDA] overflow-hidden" role="progressbar" aria-valuenow={progresso} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full bg-[#2E7D32] transition-all" style={{ width: `${modo === "enxuto" ? progressoFases : progresso}%` }} />
+          <div className="h-full bg-[#2E7D32] transition-all" style={{ width: `${modo === "detalhado" ? progresso : progressoFases}%` }} />
         </div>
-        <p className="text-sm font-semibold mt-2">{modo === "enxuto" ? `${progressoFases}% das fases · ` : `${progresso}% concluído · `}{conferidas}/{ativas} zonas conferidas{zonas.length > ativas ? ` · ${zonas.length - ativas} fora do tatame` : ""}</p>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#4A6B52] mt-2">
+        <p className="text-sm font-semibold mt-2">{modo === "detalhado" ? `${progresso}% concluído · ${conferidas}/${ativas} zonas conferidas` : `${progressoFases}% das fases do serviço`}{modo !== "fases" && zonas.length > ativas ? ` · ${zonas.length - ativas} fora do tatame` : ""}</p>
+        {modo !== "fases" && (<div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#4A6B52] mt-2">
           <span><i className="inline-block w-3 h-3 rounded bg-white border border-[#2E7D32]/30 align-middle mr-1" />pendente</span>
           <span><i className="inline-block w-3 h-3 rounded bg-amber-200 align-middle mr-1" />{modo === "enxuto" ? "atrás na fase" : "em andamento"}</span>
           <span><i className="inline-block w-3 h-3 rounded bg-[#2E7D32] align-middle mr-1" />conferida (travada)</span>
           <span>📷 com foto = pedaço mapeado</span>
-        </div>
+        </div>)}
 
         {ordem.status !== "concluida" && (
           <div className="mt-5 rounded-2xl border border-[#2E7D32]/25 bg-white/70 p-4">
             <p className="font-bold">1 · Foto ampla da chegada</p>
-            <p className="text-sm text-[#4A6B52] mt-1">{fundoMapa ? "A foto é o fundo do mapa, com a grade de quadrantes por cima. Troque se ficou torta ou cortada." : "Da quina, celular alto, grande-angular e sem zoom, pegando o tatame inteiro. Ela vira o fundo do mapa, com a grade por cima."}</p>
+            <p className="text-sm text-[#4A6B52] mt-1">{fundoMapa ? "Foto de chegada registrada. Troque se ficou torta ou cortada." : "Da quina, celular alto, grande-angular e sem zoom, pegando o tatame inteiro. Primeira foto dispara o cronômetro."}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
               <label className={`${fundoMapa ? btnClaro : btnVerde} cursor-pointer ${busy ? "opacity-40 pointer-events-none" : ""}`}>
                 {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}
@@ -907,7 +934,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
               </label>
             </div>
             <p className="font-bold mt-5">2 · Largura e comprimento certinhos</p>
-            <p className="text-sm text-[#4A6B52] mt-1">Meça com trena laser na primeira visita. A grade se ajusta para zonas de ~3×3 m; o formato em L você acerta em “Editar formato”, desligando onde não há tatame.</p>
+            <p className="text-sm text-[#4A6B52] mt-1">Meça com trena laser na primeira visita. A metragem calcula sozinha; se o professor falar a metragem, jogue direto no campo.</p>
             <div className="grid grid-cols-2 gap-3 mt-3">
               <div><label className={labelCls}>Largura (m)</label>
                 <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={largura} onChange={(e) => mudarLargura(e.target.value)} placeholder="Ex.: 12,5" /></div>
@@ -918,11 +945,11 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
               <input type="number" inputMode="decimal" min="0" step="0.1" className={inputCls} value={metragem} onChange={(e) => mudarMetragem(e.target.value)} placeholder="Ex.: 120" />
               {autoM2 ? <p className="text-xs text-[#4A6B52] mt-1.5">{fmtNum(largN)} × {fmtNum(compN)} m = <b>{fmtNum(autoM2)} m²</b>{metragemManual ? <> · ajustada à mão para a área útil (L/pilastras) — não muda sozinha. <button type="button" onClick={usarMetragemAuto} className="font-bold text-[#2E7D32] underline underline-offset-2">Usar {fmtNum(autoM2)} m²</button></> : " · preenche sozinha; se for em L, ajuste para a área útil."}</p> : null}
             </div>
-            {(sugCols || sugLins) && (
+            {modo !== "fases" && (sugCols || sugLins) && (
               <p className="text-sm text-[#33513A] mt-2">Grade sugerida: <b>{sugCols || ordem.colunas}×{sugLins || ordem.linhas}</b>{gradeMuda && jaTrabalhou ? " — não muda agora, já há zona trabalhada; só as medidas são salvas." : gradeMuda ? " — ao salvar, a grade é regenerada mantendo o L." : " — é a grade atual."}</p>
             )}
             <button className={`${btnClaro} mt-3`} disabled={busy} onClick={salvarMedidas}>
-              <Check className="w-5 h-5" /> Salvar medidas{gradeMuda && !jaTrabalhou ? " e ajustar grade" : ""}
+              <Check className="w-5 h-5" /> Salvar medidas{modo !== "fases" && gradeMuda && !jaTrabalhou ? " e ajustar grade" : ""}
             </button>
           </div>
         )}
@@ -932,17 +959,56 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-extrabold text-lg flex-1 min-w-[160px]">Serviço em fases</p>
               <div className="flex rounded-full bg-white border border-[#2E7D32]/30 p-1" role="group" aria-label="Modo de trabalho">
-                <button disabled={busy} onClick={() => trocarModo("enxuto")}
-                  className={`min-h-[48px] px-4 rounded-full font-bold text-sm ${modo === "enxuto" ? "bg-[#2E7D32] text-white" : "text-[#33513A]"}`}>Enxuto</button>
-                <button disabled={busy} onClick={() => trocarModo("detalhado")}
-                  className={`min-h-[48px] px-4 rounded-full font-bold text-sm ${modo === "detalhado" ? "bg-[#2E7D32] text-white" : "text-[#33513A]"}`}>Detalhado (POP)</button>
+                {[["fases", "Fases"], ["enxuto", "Mapa"], ["detalhado", "Detalhado (POP)"]].map(([m, rotulo]) => (
+                  <button key={m} disabled={busy} onClick={() => trocarModo(m)}
+                    className={`min-h-[48px] px-3.5 rounded-full font-bold text-sm ${modo === m ? "bg-[#2E7D32] text-white" : "text-[#33513A]"}`}>{rotulo}</button>
+                ))}
               </div>
             </div>
-            {modo === "enxuto" ? (
+            {modo === "fases" ? (
               <>
                 <p className="text-sm text-[#33513A] mt-2">
-                  <b>Uso em 30s:</b> foto ampla + medidas → escolha a fase → toque nos quadrantes prontos
-                  (ou “marcar todas”) → fotos essenciais → assinatura. Sem abrir etapa por zona.
+                  <b>Simples assim:</b> terminou a fase no tatame inteiro, toque no botão grande. Serpentina do fundo
+                  para a entrada; na metade, o parceiro já entra atrás na fase seguinte.
+                </p>
+                <div className="grid gap-2.5 mt-4">
+                  {FASES.map((f, i) => {
+                    const feita = zonasAtivasMapa.length > 0 && zonasAtivasMapa.every((z) => (z.etapa_atual || 0) > i);
+                    const atualFase = !feita && FASES.slice(0, i).every((_, j) => zonasAtivasMapa.every((z) => (z.etapa_atual || 0) > j));
+                    const ultimaFeita = feita && (i === FASES.length - 1 || !zonasAtivasMapa.every((z) => (z.etapa_atual || 0) > i + 1));
+                    const bloqueada = f.key === "excesso" && atualFase && contatoRestante > 0;
+                    return (
+                      <div key={f.key}>
+                        <button disabled={busy || (!atualFase && !ultimaFeita) || bloqueada}
+                          onClick={() => alternarFaseServico(i, !feita)}
+                          className={`w-full min-h-[72px] rounded-2xl border-2 px-4 py-3 flex items-center gap-3 text-left transition active:scale-[0.99] disabled:opacity-45 ${feita ? "bg-[#2E7D32] border-[#2E7D32] text-white" : atualFase ? "bg-white border-[#2E7D32] shadow-[0_10px_28px_rgba(46,125,50,.18)]" : "bg-white/60 border-[#2E7D32]/20"}`}
+                          aria-label={`${f.titulo}${feita ? ", concluída. Toque para desmarcar" : atualFase ? ". Toque ao terminar" : ", aguardando fase anterior"}`}>
+                          <span className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center font-extrabold text-lg ${feita ? "bg-white text-[#2E7D32]" : atualFase ? "bg-[#2E7D32] text-white" : "bg-[#DCEBDA] text-[#33513A]"}`}>
+                            {feita ? <Check className="w-6 h-6" /> : i + 1}
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block font-extrabold text-lg leading-tight">{f.titulo}</span>
+                            <span className={`block text-sm ${feita ? "text-emerald-100" : "text-[#4A6B52]"}`}>
+                              {feita ? (ultimaFeita ? "Feita ✓ · toque para desmarcar" : "Feita ✓") : bloqueada ? `Aguarde o contato (${mmss(contatoRestante)})` : atualFase ? f.dica : "Aguardando a fase anterior"}
+                            </span>
+                          </span>
+                        </button>
+                        {(f.key === "desinfeccao" || f.key === "excesso") && contatoRestante !== null && (atualFase || feita) && (
+                          <div className={`rounded-2xl px-4 py-3 mt-2 text-center ${contatoRestante > 0 ? "bg-amber-50 border border-amber-300" : "bg-[#E7F4E4] border border-[#2E7D32]/40"}`}>
+                            <p className="text-xs font-bold tracking-wide text-[#6B5200] flex items-center justify-center gap-1"><Timer className="w-4 h-4" /> TEMPO DE CONTATO</p>
+                            <p className="text-4xl font-extrabold tabular-nums">{contatoRestante > 0 ? mmss(contatoRestante) : "Liberado ✓"}</p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-sm text-[#33513A] mt-3"><b>Fotos:</b> ampla da quina → 2ª ampla do lado oposto → cantinhos em close → extração/água turva → depois nos mesmos ângulos. Paredes, placas e pilastras antes do piso final.</p>
+              </>
+            ) : modo === "enxuto" ? (
+              <>
+                <p className="text-sm text-[#33513A] mt-2">
+                  <b>Mapa opcional:</b> escolha a fase e toque nos quadrantes prontos (ou “marcar todas”).
                 </p>
                 <ol className="text-sm text-[#33513A] mt-2 grid gap-1 list-decimal ml-5">
                   <li><b>Fotos:</b> ampla da quina (celular alto, grande-angular, sem zoom) → 2ª ampla do lado oposto/ligação dos pedaços → cantinhos, frestas, bordas e pilastras em close.</li>
@@ -986,6 +1052,10 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
           </div>
         )}
 
+        {modo === "fases" && fundoMapa && !editandoFormato && (
+          <img src={fundoMapa} alt="Foto ampla do tatame na chegada" className="mt-5 w-full max-h-72 object-cover rounded-3xl" />
+        )}
+        {(modo !== "fases" || editandoFormato) && (
         <div className="relative mt-5 rounded-3xl overflow-hidden">
           {fundoMapa && <img src={fundoMapa} alt="Foto ampla do tatame na chegada" className="absolute inset-0 w-full h-full object-cover" />}
           {fundoMapa && <span className="absolute inset-0 bg-black/15" />}
@@ -1025,9 +1095,10 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
           })}
         </div>
         </div>
-        {fundoMapa && <p className="text-xs text-[#4A6B52] mt-2">Foto ampla da chegada ao fundo, grade por cima: verde = pronta na fase, âmbar = atrás na fase, claro = esperando a fase, escuro com ✕ = fora do tatame.</p>}
+        )}
+        {fundoMapa && modo !== "fases" && <p className="text-xs text-[#4A6B52] mt-2">Foto ampla da chegada ao fundo, grade por cima: verde = pronta na fase, âmbar = atrás na fase, claro = esperando a fase, escuro com ✕ = fora do tatame.</p>}
 
-        {modo === "enxuto" && ordem.status !== "concluida" && (
+        {modo !== "detalhado" && ordem.status !== "concluida" && (
           <div className="mt-5 rounded-2xl border border-[#2E7D32]/25 bg-white/70 p-4">
             <p className="font-extrabold">Fotos essenciais do serviço</p>
             <p className="text-sm text-[#4A6B52] mt-1">Poucas e boas, câmera ou galeria. A 1ª ampla é a foto de chegada acima; complete o roteiro aqui.</p>
@@ -1067,19 +1138,19 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
         {editandoFormato && <p className="text-sm text-[#33513A] bg-[#E7F4E4] border border-[#2E7D32]/25 rounded-2xl px-4 py-3 mt-4">Editando formato: toque nas células onde <b>não há tatame</b> (pedaço menor do L, pilar, porta) para tirar do mapa. Toque de novo para voltar. Zona já trabalhada não sai.</p>}
         <div className="grid gap-3 mt-6">
           {ordem.status !== "concluida" && (
-            <button className={btnClaro} disabled={busy} onClick={() => setEditandoFormato((v) => !v)}>
+            <button className={btnClaro} disabled={busy} onClick={() => { if (modo === "fases" && !editandoFormato) trocarModo("enxuto"); setEditandoFormato((v) => !v); }}>
               {editandoFormato ? <Check className="w-5 h-5" /> : <ClipboardList className="w-5 h-5" />}
-              {editandoFormato ? "Pronto — formato salvo" : "Editar formato (tatame em L / irregular)"}
+              {editandoFormato ? "Pronto — formato salvo" : "Mapa / formato em L (opcional)"}
             </button>
           )}
           {ordem.status === "agendada" && (
             <button className={btnVerde} disabled={busy} onClick={onIniciar}><MapPin className="w-5 h-5" /> Cheguei — iniciar serviço</button>
           )}
           {progresso === 100 && ordem.status !== "concluida" && (
-            <button className={btnVerde} onClick={onFechamento}><Check className="w-5 h-5" /> Mapa 100% — fechamento e assinatura</button>
+            <button className={btnVerde} onClick={onFechamento}><Check className="w-5 h-5" /> Fases 100% — fechamento e assinatura</button>
           )}
           {progresso < 100 && ordem.status !== "concluida" && (
-            <p className="text-center text-sm text-[#4A6B52]">O fechamento libera quando todas as zonas passarem pela secagem/conferência.</p>
+            <p className="text-center text-sm text-[#4A6B52]">O fechamento libera quando a secagem/conferência estiver feita.</p>
           )}
           {ordem.status === "concluida" && (
             <button className={btnVerde} onClick={onRelatorio}><Printer className="w-5 h-5" /> Ver relatório</button>
