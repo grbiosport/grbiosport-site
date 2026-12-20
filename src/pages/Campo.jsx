@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import Logo from "@/components/gr/Logo";
 import {
-  ArrowLeft, Camera, Check, ChevronRight, ClipboardList, Clock, Images,
+  ArrowDown, ArrowLeft, Camera, Check, ChevronRight, ClipboardList, Clock, Images,
   Loader2, Lock, MapPin, Plus, Printer, Share2, Timer,
 } from "lucide-react";
 
@@ -55,6 +55,27 @@ async function signedUrl(path) {
   if (/^https?:\/\//.test(path)) return path;
   const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, 3600);
   return data?.signedUrl || null;
+}
+
+// Foto pendente no aparelho (IndexedDB): se o Android recarregar a pagina
+// voltando da camera ou o upload cair, a foto nao se perde — ao reabrir a
+// zona, o envio retoma sozinho.
+function idbFoto(op, chave, valor) {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open("gr-campo", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("fotos-pendentes");
+      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction("fotos-pendentes", op === "get" ? "readonly" : "readwrite");
+        const store = tx.objectStore("fotos-pendentes");
+        const r = op === "get" ? store.get(chave) : op === "put" ? store.put(valor, chave) : store.delete(chave);
+        r.onsuccess = () => resolve(r.result || null);
+        r.onerror = () => resolve(null);
+      };
+    } catch { resolve(null); }
+  });
 }
 
 const btnGrande = "w-full min-h-[56px] rounded-2xl font-semibold text-base flex items-center justify-center gap-2 px-4 py-3 transition active:scale-[0.99]";
@@ -622,6 +643,26 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
   const [arquivos, setArquivos] = useState({}); // etapaIdx -> File
   const [tamanhos, setTamanhos] = useState({});
   const [previews, setPreviews] = useState({}); // etapaIdx -> objectURL local imediato
+  const [erroLocal, setErroLocal] = useState("");
+  const [statusFoto, setStatusFoto] = useState(""); // enviando/registrada, visivel na etapa
+  const irParaEtapa = (idx) => {
+    document.getElementById(`etapa-campo-${idx}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  // Retoma foto pendente salva no aparelho (reload voltando da camera)
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const pend = await idbFoto("get", `${zona.id}-${atual}`);
+      if (!vivo || !pend?.blob || atual > 6 || !ETAPAS[atual]?.foto) return;
+      const f = new File([pend.blob], "foto-pendente.jpg", { type: pend.blob.type || "image/jpeg" });
+      setArquivos((a) => ({ ...a, [atual]: f }));
+      try { setPreviews((p) => ({ ...p, [atual]: URL.createObjectURL(f) })); } catch {}
+      setStatusFoto("Foto recuperada do aparelho — enviando de novo…");
+      concluirEtapa(atual, f);
+    })();
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zona.id]);
   const feitaKeys = new Set(etapasFeitas.map((e) => e.etapa));
   const atual = zona.etapa_atual || 0;
   const contatoSeg = ordem.contato_minimo_seg ?? 600;
@@ -638,7 +679,11 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
     }
     const file = fileParam || arquivos[idx];
     if (etapa.foto && !file) { setErro(`Etapa “${etapa.titulo}” exige foto. Tire a foto para concluir.`); return; }
-    setBusy(true); setErro("");
+    setBusy(true); setErro(""); setErroLocal("");
+    if (file) {
+      setStatusFoto("Foto tirada ✓ Enviando e registrando a etapa…");
+      idbFoto("put", `${zona.id}-${idx}`, { blob: file, em: Date.now() });
+    }
     try {
       let fotoPath = null;
       // Idempotencia: se a etapa ja foi gravada (ex.: pagina recarregou
@@ -666,10 +711,17 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
       const { data: zNova, error: zErr } = await supabase.from("zonas").update(patch).eq("id", zona.id).select().single();
       if (zErr) throw zErr;
       const { data: feitas } = await supabase.from("etapas_zona").select("*").eq("zona_id", zona.id).order("feita_em");
-      setAviso(idx === 6 ? `Zona ${zona.codigo} conferida e travada. ✓` : `Etapa “${etapa.titulo}” registrada na zona ${zona.codigo}.`);
+      idbFoto("delete", `${zona.id}-${idx}`);
+      setStatusFoto(idx === 6 ? "Foto registrada ✓ Zona conferida." : `Foto registrada ✓ Etapa ${idx + 1} feita — próxima: ${ETAPAS[idx + 1].titulo}.`);
+      setAviso(idx === 6 ? `Zona ${zona.codigo} conferida e travada. ✓` : `Etapa “${etapa.titulo}” registrada na zona ${zona.codigo}. Próxima: ${ETAPAS[idx + 1].titulo}.`);
       await onAtualizar(zNova, feitas || []);
       if (idx === 6) onVoltar();
-    } catch (e) { setErro(`Não foi possível registrar a etapa: ${e.message || e}`); }
+      else setTimeout(() => irParaEtapa(idx + 1), 350);
+    } catch (e) {
+      const msg = `Não foi possível registrar a etapa: ${e.message || e}. A foto ficou salva no aparelho — toque em “Tentar enviar de novo”.`;
+      setErro(msg); setErroLocal(msg); setStatusFoto("");
+      setTimeout(() => irParaEtapa(idx), 100);
+    }
     finally { setBusy(false); }
   };
 
@@ -678,6 +730,8 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
       <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Mapa de zonas</button>
       <h2 className="text-2xl font-extrabold tracking-tight">Zona {zona.codigo}</h2>
       <p className="text-sm text-[#4A6B52] mb-2">{ordem.academia_nome} · etapa {Math.min(atual + 1, 7)} de 7</p>
+      {erroLocal && <div className="mb-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 px-4 py-3 text-sm font-semibold" role="alert">{erroLocal}</div>}
+      {statusFoto && !erroLocal && <div className="mb-4 rounded-2xl bg-[#E7F4E4] border border-[#2E7D32]/40 text-[#1B4D22] px-4 py-3 text-sm font-semibold">{statusFoto}</div>}
       {(fotosZona.antes || fotosZona.durante || fotosZona.depois) && (
         <div className="flex gap-2 mb-4">
           {[["antes", "Antes"], ["durante", "Extração"], ["depois", "Depois"]].filter(([t]) => fotosZona[t]).map(([t, rotulo]) => (
@@ -700,7 +754,7 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
           const ativa = idx === atual;
           const bloqueadaContato = etapa.key === "excesso" && ativa && contatoRestante > 0;
           return (
-            <li key={etapa.key} className={`rounded-2xl border p-4 ${feita ? "bg-[#E7F4E4] border-[#2E7D32]/30" : ativa ? "bg-white border-[#2E7D32] shadow-[0_10px_28px_rgba(46,125,50,.16)]" : "bg-white/50 border-[#2E7D32]/10 opacity-60"}`}>
+            <li key={etapa.key} id={`etapa-campo-${idx}`} className={`scroll-mt-28 rounded-2xl border p-4 ${feita ? "bg-[#E7F4E4] border-[#2E7D32]/30" : ativa ? "bg-white border-[#2E7D32] shadow-[0_10px_28px_rgba(46,125,50,.16)]" : "bg-white/50 border-[#2E7D32]/10 opacity-60"}`}>
               <div className="flex items-start gap-3">
                 <span className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center font-extrabold ${feita ? "bg-[#2E7D32] text-white" : "bg-[#DCEBDA] text-[#33513A]"}`}>
                   {feita ? <Check className="w-5 h-5" /> : idx + 1}
@@ -726,7 +780,7 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
                       )}
                       <button className={btnVerde} disabled={busy || bloqueadaContato || (etapa.foto && !arquivos[idx])} onClick={() => concluirEtapa(idx)}>
                         {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
-                        {bloqueadaContato ? `Aguarde o contato (${mmss(contatoRestante)})` : etapa.foto && !arquivos[idx] ? "Foto obrigatória para concluir" : "Concluir etapa"}
+                        {bloqueadaContato ? `Aguarde o contato (${mmss(contatoRestante)})` : etapa.foto && !arquivos[idx] ? "Foto obrigatória para concluir" : arquivos[idx] && erroLocal ? "Tentar enviar de novo" : "Concluir etapa"}
                       </button>
                     </div>
                   )}
@@ -736,6 +790,17 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
           );
         })}
       </ol>
+      <div className="sticky bottom-3 mt-4 z-10">
+        {atual < 7 ? (
+          <button className={btnVerde} onClick={() => irParaEtapa(atual)}>
+            <ArrowDown className="w-5 h-5" /> Etapa {atual + 1} de 7: {ETAPAS[atual].titulo}
+          </button>
+        ) : (
+          <button className={btnVerde} onClick={onVoltar}>
+            <Check className="w-5 h-5" /> Zona conferida — voltar ao mapa e ir para a próxima zona
+          </button>
+        )}
+      </div>
     </section>
   );
 }
