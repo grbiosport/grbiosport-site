@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import Logo from "@/components/gr/Logo";
 import {
   AlertTriangle, ArrowDown, ArrowLeft, Camera, Check, ChevronRight, ClipboardList, Clock, Images,
-  Loader2, Lock, MapPin, Pause, Play, Plus, Printer, Share2, Timer, Trash2,
+  Loader2, Lock, MapPin, Pause, Play, Plus, Printer, Share2, Timer, Trash2, Volume2,
 } from "lucide-react";
 
 // GR Campo — módulo de campo do operador (MVP).
@@ -30,7 +30,7 @@ const FASES = [
   { key: "aspiracao", titulo: "Aspiração seca", curto: "Aspiração", dica: "Aspiração geral a seco: paredes/placas e pilastras primeiro, depois o piso. Nada úmido ainda." },
   { key: "pre_limpeza", titulo: "Escovação e pré-limpeza", curto: "Escovação", dica: "Baixa umidade em frestas, emendas e bordas." },
   { key: "extracao", titulo: "Extração", curto: "Extração", dica: "Máquina por quadrantes; foto da extração/água turva abaixo." },
-  { key: "desinfeccao", titulo: "Desinfecção", curto: "Desinfecção", dica: "Aplicar e respeitar o tempo de contato do rótulo." },
+  { key: "desinfeccao", titulo: "Desinfecção", curto: "Desinfecção", dica: "Aplicar e tocar aqui: o cronômetro de contato começa e apita ao zerar." },
   { key: "excesso", titulo: "Remoção do excesso", curto: "Excesso", dica: "Libera quando o cronômetro de contato zerar." },
   { key: "secagem", titulo: "Secagem e conferência", curto: "Secagem", dica: "Ventilar, retoque nas bordas, conferir e fotografar o depois nos mesmos ângulos." },
 ];
@@ -58,6 +58,74 @@ const parseNum = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
 const fmtNum = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
 const metragemAuto = (larg, comp) => (larg > 0 && comp > 0 ? Math.round(larg * comp * 100) / 100 : 0);
 const mmss = (seg) => `${String(Math.floor(seg / 60)).padStart(2, "0")}:${String(seg % 60).padStart(2, "0")}`;
+
+// Apito do tempo de contato: ao zerar, 3 bips curtos + vibração do
+// celular (se permitido), uma vez só por contagem. O áudio é preparado
+// no toque que inicia a desinfecção (gesto do operador), senão o
+// navegador bloqueia o som automático.
+let audioContatoCtx = null;
+const prepararAudioContato = () => {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioContatoCtx) audioContatoCtx = new AC();
+    if (audioContatoCtx.state === "suspended") audioContatoCtx.resume();
+    return audioContatoCtx;
+  } catch { return null; }
+};
+const apitarContato = () => {
+  const ctx = prepararAudioContato();
+  if (ctx) {
+    [0, 0.35, 0.7].forEach((atraso) => {
+      try {
+        const osc = ctx.createOscillator();
+        const ganho = ctx.createGain();
+        const t0 = ctx.currentTime + atraso;
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        ganho.gain.setValueAtTime(0.0001, t0);
+        ganho.gain.exponentialRampToValueAtTime(0.5, t0 + 0.02);
+        ganho.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.25);
+        osc.connect(ganho).connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.3);
+      } catch {}
+    });
+  }
+  try { navigator.vibrate?.([200, 100, 200, 100, 400]); } catch {}
+};
+// Dispara o apito uma única vez quando a contagem cruza de >0 para 0
+// com a tela aberta. Abrir a tela já zerada não apita (só mostra
+// "Liberado"), e o mesmo início nunca apita duas vezes.
+function useApitoContato(inicioMs, restante, aoLiberar) {
+  const anteriorRef = useRef(null);
+  const apitouRef = useRef(null);
+  useEffect(() => {
+    const anterior = anteriorRef.current;
+    anteriorRef.current = restante;
+    if (inicioMs && restante === 0 && anterior > 0 && apitouRef.current !== inicioMs) {
+      apitouRef.current = inicioMs;
+      apitarContato();
+      aoLiberar?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inicioMs, restante]);
+}
+function TimerContato({ restante, className = "" }) {
+  if (restante === null || restante === undefined) return null;
+  const liberado = restante <= 0;
+  return (
+    <div className={`rounded-2xl px-4 py-3 text-center ${liberado ? "bg-[#E7F4E4] border-2 border-[#2E7D32] animate-pulse" : "bg-amber-50 border border-amber-300"} ${className}`} role="status" aria-live="polite">
+      <p className="text-xs font-bold tracking-wide text-[#6B5200] flex items-center justify-center gap-1"><Timer className="w-4 h-4" /> TEMPO DE CONTATO</p>
+      <p className="text-4xl font-extrabold tabular-nums">{liberado ? "Liberado ✓" : mmss(restante)}</p>
+      <p className="text-sm font-semibold mt-1">{liberado ? "Remoção do excesso liberada ✓" : "Ao zerar, o app apita e vibra."}</p>
+      <button type="button" onClick={apitarContato}
+        className="mt-2 inline-flex items-center gap-1.5 min-h-[48px] px-4 rounded-full bg-white border border-[#2E7D32]/40 font-bold text-sm text-[#1B4D22] active:scale-95 transition">
+        <Volume2 className="w-4 h-4" /> Testar som
+      </button>
+    </div>
+  );
+}
 
 // Cronômetro do serviço inteiro: começa na primeira foto (ampla ou de
 // etapa, gravada em iniciada_em), para na assinatura (concluida_em) e
@@ -729,10 +797,14 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
   const contatoRestante = contatoInicioMs
     ? Math.max(0, (ordem.contato_minimo_seg ?? 600) - Math.floor((now - contatoInicioMs) / 1000))
     : null;
+  useApitoContato(contatoInicioMs, contatoRestante, () =>
+    setAviso("⏰ Tempo de contato concluído — remoção do excesso liberada ✓"));
 
   const gravarFaseZonas = async (lista, marcar, idx = faseIdx) => {
     const faseAlvo = FASES[idx];
     const agora = new Date().toISOString();
+    // Marcar a desinfecção é o gesto que libera o áudio do apito.
+    if (marcar && faseAlvo.key === "desinfeccao") prepararAudioContato();
     if (marcar) {
       const registros = lista.flatMap((z) => {
         const base = [{ zona_id: z.id, etapa: faseAlvo.key, feita_em: agora, feita_por: user?.email || null, foto_url: null }];
@@ -752,8 +824,10 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
         ? { etapa_atual: faseAlvo.key === "secagem" ? 7 : idx + 1,
             estado: faseAlvo.key === "secagem" ? "conferida" : "em_andamento",
             ...(faseAlvo.key === "secagem" ? { concluida_em: agora } : {}),
-            ...(faseAlvo.key === "desinfeccao" && !z.contato_iniciado_em ? { contato_iniciado_em: agora } : {}) }
-        : { etapa_atual: idx, estado: idx === 0 ? "pendente" : "em_andamento", concluida_em: null };
+            // Marcar a desinfecção (re)inicia o cronômetro de contato.
+            ...(faseAlvo.key === "desinfeccao" ? { contato_iniciado_em: agora } : {}) }
+        : { etapa_atual: idx, estado: idx === 0 ? "pendente" : "em_andamento", concluida_em: null,
+            ...(faseAlvo.key === "desinfeccao" ? { contato_iniciado_em: null } : {}) };
       const { error } = await supabase.from("zonas").update(patch).eq("id", z.id);
       if (error) throw error;
     }));
@@ -1023,10 +1097,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
                           </span>
                         </button>
                         {(f.key === "desinfeccao" || f.key === "excesso") && contatoRestante !== null && (atualFase || feita) && (
-                          <div className={`rounded-2xl px-4 py-3 mt-2 text-center ${contatoRestante > 0 ? "bg-amber-50 border border-amber-300" : "bg-[#E7F4E4] border border-[#2E7D32]/40"}`}>
-                            <p className="text-xs font-bold tracking-wide text-[#6B5200] flex items-center justify-center gap-1"><Timer className="w-4 h-4" /> TEMPO DE CONTATO</p>
-                            <p className="text-4xl font-extrabold tabular-nums">{contatoRestante > 0 ? mmss(contatoRestante) : "Liberado ✓"}</p>
-                          </div>
+                          <TimerContato restante={contatoRestante} className="mt-2" />
                         )}
                       </div>
                     );
@@ -1061,10 +1132,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
                 <p className="font-bold mt-3">{faseIdx + 1} · {fase.titulo} <span className="text-[#2E7D32]">({feitasNaFase}/{zonasAtivasMapa.length})</span></p>
                 <p className="text-sm text-[#4A6B52]">{fase.dica} Toque no quadrante pronto no mapa abaixo; toque de novo para desmarcar.</p>
                 {(fase.key === "desinfeccao" || fase.key === "excesso") && contatoRestante !== null && (
-                  <div className={`rounded-2xl px-4 py-3 mt-3 text-center ${contatoRestante > 0 ? "bg-amber-50 border border-amber-300" : "bg-[#E7F4E4] border border-[#2E7D32]/40"}`}>
-                    <p className="text-xs font-bold tracking-wide text-[#6B5200] flex items-center justify-center gap-1"><Timer className="w-4 h-4" /> TEMPO DE CONTATO</p>
-                    <p className="text-4xl font-extrabold tabular-nums">{contatoRestante > 0 ? mmss(contatoRestante) : "Liberado ✓"}</p>
-                  </div>
+                  <TimerContato restante={contatoRestante} className="mt-3" />
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
                   <button className={btnVerde} disabled={busy || feitasNaFase === zonasAtivasMapa.length} onClick={() => marcarTodasNaFase(true)}>
@@ -1217,9 +1285,12 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
   const feitaKeys = new Set(etapasFeitas.map((e) => e.etapa));
   const atual = zona.etapa_atual || 0;
   const contatoSeg = ordem.contato_minimo_seg ?? 600;
-  const contatoRestante = zona.contato_iniciado_em
-    ? Math.max(0, contatoSeg - Math.floor((now - new Date(zona.contato_iniciado_em).getTime()) / 1000))
+  const contatoInicioMs = zona.contato_iniciado_em ? new Date(zona.contato_iniciado_em).getTime() : null;
+  const contatoRestante = contatoInicioMs
+    ? Math.max(0, contatoSeg - Math.floor((now - contatoInicioMs) / 1000))
     : null;
+  useApitoContato(contatoInicioMs, contatoRestante, () =>
+    setAviso(`⏰ Tempo de contato da zona ${zona.codigo} concluído — remoção do excesso liberada ✓`));
 
   const concluirEtapa = async (idx, fileParam) => {
     const etapa = ETAPAS[idx];
@@ -1230,6 +1301,7 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
     }
     const file = fileParam || arquivos[idx];
     if (etapa.foto && !file) { setErro(`Etapa “${etapa.titulo}” exige foto. Tire a foto para concluir.`); return; }
+    if (etapa.key === "desinfeccao") prepararAudioContato();
     if (file) onPrimeiraFoto?.(); // primeira foto dispara o cronômetro do serviço
     setBusy(true); setErro(""); setErroLocal("");
     if (file) {
@@ -1295,10 +1367,7 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
         </div>
       )}
       {contatoRestante !== null && atual <= 4 && (
-        <div className={`rounded-2xl px-4 py-3 mb-4 text-center ${contatoRestante > 0 ? "bg-amber-50 border border-amber-200" : "bg-[#E7F4E4] border border-[#2E7D32]/30"}`}>
-          <p className="text-xs font-bold tracking-wide text-[#6B5200] flex items-center justify-center gap-1"><Timer className="w-4 h-4" /> TEMPO DE CONTATO</p>
-          <p className="text-4xl font-extrabold tabular-nums">{contatoRestante > 0 ? mmss(contatoRestante) : "Liberado ✓"}</p>
-        </div>
+        <TimerContato restante={contatoRestante} className="mb-4" />
       )}
       <ol className="grid gap-3">
         {ETAPAS.map((etapa, idx) => {
