@@ -276,6 +276,13 @@ td:last-child{text-align:right;color:#fff}
       )}
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <Sel label="Tipo de piso" k="tipo_piso" options={PISOS} />
+        <Sel label="Aula infantil" k="treino_infantil" options={["Sim", "Não"]} />
+        <Num label="Área do piso (m²) *" k="area" ph="Ex.: 120" />
+        <Num label="Alunos por dia" k="alunos_dia" ph="Ex.: 80" />
+        <Num label="Aulas por dia" k="aulas_dia" ph="Ex.: 6" />
+        <Sel label="Manchas" k="manchas" options={Object.keys(MANCHAS)} />
+        <Sel label="Sujeira entre placas" k="sujeira_placas" options={Object.keys(SUJEIRA)} />
         <div>
           <Label className="text-white/60 text-xs">Academia *</Label>
           <Input value={form.academia} onChange={(e) => set("academia", e.target.value)} placeholder="Nome da academia"
@@ -286,16 +293,9 @@ td:last-child{text-align:right;color:#fff}
           <Input value={form.bairro} onChange={(e) => set("bairro", e.target.value)}
             className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
         </div>
-        <Sel label="Tipo de piso" k="tipo_piso" options={PISOS} />
-        <Num label="Área do piso (m²) *" k="area" ph="Ex.: 120" />
-        <Num label="Alunos por dia" k="alunos_dia" ph="Ex.: 80" />
-        <Num label="Aulas por dia" k="aulas_dia" ph="Ex.: 6" />
         <Sel label="Odor" k="odor" options={Object.keys(ODOR)} />
-        <Sel label="Manchas" k="manchas" options={Object.keys(MANCHAS)} />
         <Sel label="Umidade" k="umidade" options={["Sim", "Não"]} />
-        <Sel label="Sujeira entre placas" k="sujeira_placas" options={Object.keys(SUJEIRA)} />
         <Sel label="Ventilação" k="ventilacao" options={Object.keys(VENT)} />
-        <Sel label="Treino infantil" k="treino_infantil" options={["Sim", "Não"]} />
       </div>
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
