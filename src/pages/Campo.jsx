@@ -4,8 +4,8 @@ import { supabase } from "@/lib/supabaseClient";
 import { useAuth } from "@/lib/AuthContext";
 import Logo from "@/components/gr/Logo";
 import {
-  ArrowDown, ArrowLeft, Camera, Check, ChevronRight, ClipboardList, Clock, Images,
-  Loader2, Lock, MapPin, Plus, Printer, Share2, Timer,
+  AlertTriangle, ArrowDown, ArrowLeft, Camera, Check, ChevronRight, ClipboardList, Clock, Images,
+  Loader2, Lock, MapPin, Plus, Printer, Share2, Timer, Trash2,
 } from "lucide-react";
 
 // GR Campo — módulo de campo do operador (MVP).
@@ -98,6 +98,8 @@ export default function Campo() {
   const [fotoChegada, setFotoChegada] = useState(null); // foto ampla da chegada (fundo do mapa)
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [ordemExcluir, setOrdemExcluir] = useState(null); // ordem aguardando confirmacao de exclusao
+  const [excluindo, setExcluindo] = useState(false);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -146,6 +148,39 @@ export default function Campo() {
     try { localStorage.setItem("gr-campo-nav", JSON.stringify({ ordemId, zonaId: zonaId || null, destino })); } catch {}
   };
   const limparNav = () => { try { localStorage.removeItem("gr-campo-nav"); } catch {} };
+
+  // Excluir ordem: apaga primeiro os arquivos do Storage (fotos das
+  // zonas, foto ampla e assinatura) e depois a ordem — zonas, etapas,
+  // fotos e relatorios caem em cascade no banco. Se o Storage falhar,
+  // nada e apagado no banco e da para tentar de novo.
+  const excluirOrdem = async (o) => {
+    setExcluindo(true); setErro("");
+    try {
+      const { data: fotos, error: fErr } = await supabase.from("fotos_servico").select("url").eq("ordem_id", o.id);
+      if (fErr) throw fErr;
+      const paths = [...new Set([
+        ...(fotos || []).map((f) => f.url),
+        o.foto_chegada_url,
+        o.assinatura_url,
+      ].filter((p) => p && !/^https?:\/\//.test(p)))];
+      for (let i = 0; i < paths.length; i += 100) {
+        const { error: sErr } = await supabase.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+        if (sErr) throw sErr;
+      }
+      const { error: dErr } = await supabase.from("ordens_servico").delete().eq("id", o.id);
+      if (dErr) throw dErr;
+      try {
+        const nav = JSON.parse(localStorage.getItem("gr-campo-nav") || "null");
+        if (nav?.ordemId === o.id) limparNav();
+      } catch {}
+      setOrdens((lista) => lista.filter((x) => x.id !== o.id));
+      if (ordem?.id === o.id) { setOrdem(null); setZona(null); setZonas([]); setView("hoje"); }
+      setOrdemExcluir(null);
+      setAviso(`Ordem de ${o.academia_nome} excluída, com zonas, fotos e relatório.`);
+    } catch (e) {
+      setErro(`Não foi possível excluir a ordem: ${e.message || e}. Nada foi apagado no banco — tente de novo.`);
+    } finally { setExcluindo(false); }
+  };
 
   const abrirOrdem = async (o) => {
     setBusy(true); setErro("");
@@ -206,7 +241,8 @@ export default function Campo() {
           <Hoje ordens={ordens} loading={loading} busy={busy}
             onNova={() => { setErro(""); setView("nova"); }}
             onGaleria={() => setView("galeria")}
-            onAbrir={abrirOrdem} />
+            onAbrir={abrirOrdem}
+            onExcluir={(o) => { setErro(""); setOrdemExcluir(o); }} />
         )}
         {view === "nova" && (
           <NovaOrdem academias={academias} busy={busy} setBusy={setBusy} setErro={setErro}
@@ -244,7 +280,8 @@ export default function Campo() {
               setZona(z); setEtapasFeitas(data || []); setView("zona"); salvarNav(ordem.id, z.id, "zona");
             }}
             onFechamento={() => setView("fechamento")}
-            onRelatorio={() => setView("relatorio")} />
+            onRelatorio={() => setView("relatorio")}
+            onExcluir={() => { setErro(""); setOrdemExcluir(ordem); }} />
         )}
         {view === "zona" && ordem && zona && (
           <Zona ordem={ordem} zona={zona} etapasFeitas={etapasFeitas} fotosZona={fotosPorZona[zona.id] || {}} now={now} user={user}
@@ -265,11 +302,62 @@ export default function Campo() {
           <Galeria academias={academias} onVoltar={() => setView("hoje")} setErro={setErro} />
         )}
       </main>
+
+      {ordemExcluir && (
+        <ConfirmarExclusao ordem={ordemExcluir} excluindo={excluindo}
+          onCancelar={() => setOrdemExcluir(null)}
+          onConfirmar={() => excluirOrdem(ordemExcluir)} />
+      )}
     </div>
   );
 }
 
-function Hoje({ ordens, loading, busy, onNova, onGaleria, onAbrir }) {
+// Confirmacao explicita de exclusao. Ordem concluida (servico feito,
+// com relatorio e assinatura) pede confirmacao dupla: digitar EXCLUIR.
+function ConfirmarExclusao({ ordem, excluindo, onCancelar, onConfirmar }) {
+  const [texto, setTexto] = useState("");
+  const concluida = ordem.status === "concluida";
+  const liberado = !concluida || texto.trim().toUpperCase() === "EXCLUIR";
+  return (
+    <div className="no-print fixed inset-0 z-40 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Excluir ordem de ${ordem.academia_nome}`}>
+      <div className="w-full max-w-md rounded-3xl bg-white shadow-[0_24px_60px_rgba(0,0,0,.30)] p-5">
+        <div className="flex items-start gap-3">
+          <span className="shrink-0 w-11 h-11 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center">
+            <AlertTriangle className="w-6 h-6 text-red-700" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-extrabold text-lg leading-tight">Excluir esta ordem?</h2>
+            <p className="text-sm text-[#4A6B52] mt-1">
+              <b className="text-[#14261A]">{ordem.academia_nome}</b> · {fmtData(ordem.data_agendada)}
+              {concluida ? " · ordem concluída" : ordem.status === "em_andamento" ? " · em andamento" : ""}
+            </p>
+          </div>
+        </div>
+        <p className="text-sm text-[#33513A] mt-4">
+          Apaga a ordem, o mapa de zonas, o checklist, <b>todas as fotos</b> (antes, extração, depois e foto ampla)
+          {concluida ? ", a assinatura e o relatório" : ""}. <b>Não tem como desfazer.</b>
+        </p>
+        {concluida && (
+          <div className="mt-4">
+            <label className={labelCls}>Ordem concluída: digite EXCLUIR para confirmar</label>
+            <input className={inputCls} value={texto} onChange={(e) => setTexto(e.target.value)}
+              placeholder="EXCLUIR" autoComplete="off" autoCapitalize="characters" />
+          </div>
+        )}
+        <div className="grid gap-2.5 mt-5">
+          <button className={`${btnGrande} bg-red-700 hover:bg-red-800 text-white disabled:opacity-40`}
+            disabled={excluindo || !liberado} onClick={onConfirmar}>
+            {excluindo ? <Loader2 className="w-5 h-5 animate-spin" /> : <Trash2 className="w-5 h-5" />}
+            {excluindo ? "Excluindo…" : "Sim, excluir ordem"}
+          </button>
+          <button className={btnClaro} disabled={excluindo} onClick={onCancelar}>Cancelar — manter ordem</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Hoje({ ordens, loading, busy, onNova, onGaleria, onAbrir, onExcluir }) {
   const hoje = new Date().toDateString();
   const statusLabel = { agendada: "Agendada", em_andamento: "Em andamento", concluida: "Concluída", cancelada: "Cancelada" };
   return (
@@ -287,22 +375,28 @@ function Hoje({ ordens, loading, busy, onNova, onGaleria, onAbrir }) {
       ) : (
         <div className="grid gap-3">
           {ordens.map((o) => (
-            <button key={o.id} disabled={busy} onClick={() => onAbrir(o)} className={`${card} text-left w-full active:scale-[0.99] transition`}>
-              <div className="flex items-start gap-3">
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-lg leading-tight truncate">{o.academia_nome}</p>
-                  <p className="text-sm text-[#4A6B52] mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                    <span className="inline-flex items-center gap-1"><Clock className="w-4 h-4" />{fmtData(o.data_agendada)}{o.data_agendada && new Date(o.data_agendada).toDateString() === hoje ? " · hoje" : ""}</span>
-                    <span>{o.superficie || "Lona/vinil"}{o.metragem_m2 ? ` · ${o.metragem_m2} m²` : ""}</span>
-                    <span>Grade {o.colunas}×{o.linhas}</span>
-                  </p>
+            <div key={o.id} className={`${card} flex items-start gap-2`}>
+              <button disabled={busy} onClick={() => onAbrir(o)} className="flex-1 min-w-0 text-left active:scale-[0.99] transition">
+                <div className="flex items-start gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-lg leading-tight truncate">{o.academia_nome}</p>
+                    <p className="text-sm text-[#4A6B52] mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                      <span className="inline-flex items-center gap-1"><Clock className="w-4 h-4" />{fmtData(o.data_agendada)}{o.data_agendada && new Date(o.data_agendada).toDateString() === hoje ? " · hoje" : ""}</span>
+                      <span>{o.superficie || "Lona/vinil"}{o.metragem_m2 ? ` · ${o.metragem_m2} m²` : ""}</span>
+                      <span>Grade {o.colunas}×{o.linhas}</span>
+                    </p>
+                  </div>
+                  <span className={`shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${o.status === "concluida" ? "bg-[#2E7D32] text-white" : o.status === "em_andamento" ? "bg-amber-100 text-amber-900" : "bg-[#2E7D32]/10 text-[#1B4D22]"}`}>
+                    {statusLabel[o.status] || o.status}
+                  </span>
+                  <ChevronRight className="w-5 h-5 text-[#7A9B82] shrink-0 mt-1" />
                 </div>
-                <span className={`shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${o.status === "concluida" ? "bg-[#2E7D32] text-white" : o.status === "em_andamento" ? "bg-amber-100 text-amber-900" : "bg-[#2E7D32]/10 text-[#1B4D22]"}`}>
-                  {statusLabel[o.status] || o.status}
-                </span>
-                <ChevronRight className="w-5 h-5 text-[#7A9B82] shrink-0 mt-1" />
-              </div>
-            </button>
+              </button>
+              <button disabled={busy} onClick={() => onExcluir(o)} aria-label={`Excluir ordem de ${o.academia_nome}`}
+                className="shrink-0 min-w-[48px] min-h-[48px] rounded-2xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-center active:scale-95 transition disabled:opacity-40">
+                <Trash2 className="w-5 h-5" />
+              </button>
+            </div>
           ))}
         </div>
       )}
@@ -446,7 +540,7 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   );
 }
 
-function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onOrdemAtualizada, onVoltar, onIniciar, onZona, onFechamento, onRelatorio }) {
+function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onOrdemAtualizada, onVoltar, onIniciar, onZona, onFechamento, onRelatorio, onExcluir }) {
   const [editandoFormato, setEditandoFormato] = useState(false);
   const [previewChegada, setPreviewChegada] = useState(null);
   const [largura, setLargura] = useState(ordem.largura_m ? String(ordem.largura_m).replace(".", ",") : "");
@@ -633,6 +727,9 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
           {ordem.status === "concluida" && (
             <button className={btnVerde} onClick={onRelatorio}><Printer className="w-5 h-5" /> Ver relatório</button>
           )}
+          <button className={`${btnClaro} !text-red-700 !border-red-300`} disabled={busy} onClick={onExcluir}>
+            <Trash2 className="w-5 h-5" /> Excluir esta ordem
+          </button>
         </div>
       </div>
     </section>
