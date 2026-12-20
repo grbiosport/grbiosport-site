@@ -295,6 +295,17 @@ export default function Campo() {
   };
   const duracaoAtual = ordem ? duracaoServicoSeg(ordem, now) : null;
 
+  const iniciarServico = async () => {
+    if (!ordem || ordem.status === "concluida") return;
+    setBusy(true); setErro("");
+    const { data, error } = await supabase.from("ordens_servico")
+      .update({ status: "em_andamento", iniciada_em: ordem.iniciada_em || new Date().toISOString() })
+      .eq("id", ordem.id).select().single();
+    setBusy(false);
+    if (error) setErro(error.message);
+    else { setOrdem(data); setAviso("Serviço iniciado. Cronômetro rodando — boa higienização!"); }
+  };
+
   return (
     <div className="min-h-screen text-[#14261A]" style={{ background: "radial-gradient(60rem 34rem at 85% -10%, rgba(111,168,74,.30), transparent 60%), radial-gradient(48rem 30rem at -10% 110%, rgba(77,124,51,.20), transparent 60%), linear-gradient(180deg,#F4F9F1 0%,#EAF3E6 55%,#E2EFE0 100%)", fontFamily: "'Archivo',system-ui,sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@1,600&display=swap');
@@ -317,7 +328,7 @@ export default function Campo() {
               {ordem.status === "concluida" ? "SERVIÇO CONCLUÍDO EM" : duracaoAtual === null ? "CRONÔMETRO DO SERVIÇO" : ordem.cronometro_pausado_em ? "SERVIÇO PAUSADO" : "SERVIÇO EM ANDAMENTO"}
             </p>
             <p className="text-xl font-extrabold tabular-nums leading-none">
-              {duracaoAtual === null ? "começa na primeira foto" : relogioServico(duracaoAtual)}
+              {duracaoAtual === null ? "00:00:00" : relogioServico(duracaoAtual)}
             </p>
           </div>
           {ordem.status !== "concluida" && duracaoAtual !== null && (
@@ -351,14 +362,7 @@ export default function Campo() {
             onOrdemAtualizada={async (o) => { setOrdem(o); await recarregarZonas(o.id); }}
             onRecarregar={async () => { await recarregarZonas(ordem.id); }}
             onVoltar={() => { limparNav(); setOrdem(null); setView("hoje"); carregarBase(); }}
-            onIniciar={async () => {
-              setBusy(true);
-              const { data, error } = await supabase.from("ordens_servico")
-                .update({ status: "em_andamento", iniciada_em: ordem.iniciada_em || new Date().toISOString() })
-                .eq("id", ordem.id).select().single();
-              setBusy(false);
-              if (error) setErro(error.message); else setOrdem(data);
-            }}
+            onIniciar={iniciarServico}
             onZona={async (z) => {
               if (z.estado === "conferida") {
                 if (ordem.status === "concluida") { setAviso(`Zona ${z.codigo} conferida e travada — ordem já concluída.`); return; }
@@ -905,6 +909,11 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
       <div className={card}>
         <h2 className="text-2xl font-extrabold tracking-tight">{ordem.academia_nome}</h2>
         <p className="text-sm text-[#4A6B52] mt-1">{fmtData(ordem.data_agendada)} · {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · contato mínimo {Math.round((ordem.contato_minimo_seg || 600) / 60)} min</p>
+        {ordem.status === "agendada" && !ordem.iniciada_em && (
+          <button className={`${btnVerde} w-full mt-4 min-h-[64px] text-lg`} disabled={busy} onClick={onIniciar}>
+            <Play className="w-6 h-6" /> Cheguei — iniciar serviço
+          </button>
+        )}
         <div className="mt-4 h-4 rounded-full bg-[#DCEBDA] overflow-hidden" role="progressbar" aria-valuenow={progresso} aria-valuemin={0} aria-valuemax={100}>
           <div className="h-full bg-[#2E7D32] transition-all" style={{ width: `${modo === "detalhado" ? progresso : progressoFases}%` }} />
         </div>
@@ -1142,9 +1151,6 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
               {editandoFormato ? <Check className="w-5 h-5" /> : <ClipboardList className="w-5 h-5" />}
               {editandoFormato ? "Pronto — formato salvo" : "Mapa / formato em L (opcional)"}
             </button>
-          )}
-          {ordem.status === "agendada" && (
-            <button className={btnVerde} disabled={busy} onClick={onIniciar}><MapPin className="w-5 h-5" /> Cheguei — iniciar serviço</button>
           )}
           {progresso === 100 && ordem.status !== "concluida" && (
             <button className={btnVerde} onClick={onFechamento}><Check className="w-5 h-5" /> Fases 100% — fechamento e assinatura</button>
