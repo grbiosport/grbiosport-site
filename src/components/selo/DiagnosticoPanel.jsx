@@ -16,6 +16,24 @@ const PISOS = [PISO_DEFAULT, "Tatame EVA", "Piso vinílico (dança/pilates)", "M
 
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
+// Pacotes vendáveis (nomes/faixas provisórios, editáveis; aprovação do Raphael pendente).
+// Fatores sobre o preço-base/m² da calculadora. Não publicar nem enviar a academia sem aprovação.
+const PACOTES = [
+  { nome: "GR Implantação Profunda", cadencia: "Única / entrada", min: 1.35, max: 1.65,
+    inclui: "Inspeção e mapa de zonas, foto ampla, aspiração seca, escovação/pré-limpeza de baixa umidade em frestas, emendas e bordas, extração, desinfecção de grau hospitalar com tempo de contato, remoção do excesso, secagem ventilada, antes/depois, relatório, ativação/atualização do selo QR e orientações de manutenção diária." },
+  { nome: "GR Manutenção Recorrente", cadencia: "Trimestral", min: 1.00, max: 1.15,
+    inclui: "Visita programada com protocolo completo por zonas, foco em frestas, emendas e bordas, fotos antes/depois, relatório, selo QR atualizado e registro no banco da academia." },
+  { nome: "GR Manutenção Recorrente", cadencia: "Mensal", min: 0.92, max: 1.05,
+    inclui: "Idem trimestral, com cadência mensal e prioridade de agenda." },
+  { nome: "GR Manutenção Recorrente", cadencia: "Quinzenal", min: 0.84, max: 0.96,
+    inclui: "Idem mensal, com cadência quinzenal para uso intenso." },
+];
+const faixaPacote = (pacote, baseM2, area, deslocamento = 0) => ({
+  m2Min: baseM2 * pacote.min, m2Max: baseM2 * pacote.max,
+  totalMin: baseM2 * pacote.min * area + Number(deslocamento || 0),
+  totalMax: baseM2 * pacote.max * area + Number(deslocamento || 0),
+});
+
 function calcular(f, p) {
   const area = Number(f.area) || 0;
   const alunos = Number(f.alunos_dia) || 0;
@@ -110,6 +128,12 @@ export default function DiagnosticoPanel() {
   const remover = async (id) => { await db.entities.Diagnosticos.delete(id); load(); };
 
   const gerarOrcamento = (d) => {
+    const areaNum = Number(d.area) || 0;
+    const baseM2 = areaNum ? (Number(d.preco_visita) || 0) / areaNum : 0;
+    const pacotesRows = PACOTES.map((pacote) => {
+      const f = faixaPacote(pacote, baseM2, areaNum);
+      return `<tr><td><b>${pacote.nome}</b> — ${pacote.cadencia}<br><small>${pacote.inclui}</small></td><td>${brl(f.m2Min)}–${brl(f.m2Max)}/m²<br><b>${brl(f.totalMin)}–${brl(f.totalMax)}</b></td></tr>`;
+    }).join("");
     const w = window.open("", "_blank");
     if (!w) return;
     w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
@@ -139,6 +163,10 @@ td:last-child{text-align:right;color:#fff}
 <div><p class="sub">Plano recomendado</p><p class="big">${d.plano}</p><p>${d.visitas_semana} higienizações por semana</p></div>
 <div><p class="sub">Investimento mensal</p><p class="big">${brl(d.contrato_mensal)}</p><p>${brl(d.preco_visita)} por visita · atendimento sob agendamento</p></div>
 </div>
+<div class="card"><h2>Pacotes GR BioSport</h2>
+<p style="color:#e3c565"><b>REVISÃO INTERNA — valores provisórios, não enviar sem aprovação do Raphael.</b></p>
+<table>${pacotesRows}</table>
+<p>Superfície padrão: lona/vinil, com foco em frestas, emendas e bordas. Deslocamento, quando aplicável, é somado à parte. Faixas derivadas dos parâmetros internos da calculadora e ainda não calibradas em serviço real.</p></div>
 <p style="color:#9db89a;margin-top:24px">Inclui protocolo por tipo de piso, selo de certificação com QR Code verificável e registro de cada higienização. Rio de Janeiro, Brasil · contato@grbiosport.com.br<br>Gustavo (21) 99794-3603 · Raphael (21) 98078-8008 (WhatsApp)</p>
 <script>window.onload=()=>window.print()<\/script></body></html>`);
     w.document.close();
@@ -239,6 +267,26 @@ td:last-child{text-align:right;color:#fff}
           <p className="text-white/50 text-xs uppercase tracking-wide">Contrato mensal</p>
           <p className="text-[#6FA84A] text-xl font-black mt-2">{brl(r.contrato)}</p>
           <p className="text-white/50 text-sm">{(r.visitas * 4.33).toFixed(1)} visitas/mês</p>
+        </div>
+      </div>
+
+      <div className="mt-5 border border-[#4D7C33]/50 rounded-lg p-4">
+        <p className="text-white font-semibold">Pacotes vendáveis <span className="text-[#e3c565] text-xs">· nomes e faixas provisórios — aprovação do Raphael pendente</span></p>
+        <p className="text-white/50 text-xs mt-1">Faixas derivadas do preço-base da calculadora ({form.area ? brl(r.precoVisita / (Number(form.area) || 1)) : "—"}/m²). Não publicar no site/Instagram nem enviar a academia sem aprovação. Preço ainda não calibrado em serviço real.</p>
+        <div className="grid sm:grid-cols-2 gap-3 mt-3">
+          {PACOTES.map((pacote) => {
+            const areaNum = Number(form.area) || 0;
+            const baseM2 = areaNum ? r.precoVisita / areaNum : 0;
+            const f = faixaPacote(pacote, baseM2, areaNum);
+            return (
+              <div key={pacote.nome + pacote.cadencia} className="border border-[#3A3A3C]/50 rounded-lg p-3">
+                <p className="text-white text-sm font-semibold">{pacote.nome} <span className="text-[#6FA84A]">· {pacote.cadencia}</span></p>
+                <p className="text-[#6FA84A] font-black mt-1">{brl(f.m2Min)}–{brl(f.m2Max)}/m²</p>
+                <p className="text-white/60 text-xs">{areaNum ? `${brl(f.totalMin)}–${brl(f.totalMax)} para ${areaNum} m²` : "Informe a área para ver o total"}</p>
+                <p className="text-white/50 text-xs mt-2">{pacote.inclui}</p>
+              </div>
+            );
+          })}
         </div>
       </div>
 
