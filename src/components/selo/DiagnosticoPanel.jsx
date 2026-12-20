@@ -16,18 +16,31 @@ const PISOS = [PISO_DEFAULT, "Tatame EVA", "Piso vinílico (dança/pilates)", "M
 
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-// Pacotes vendáveis (nomes/faixas provisórios, editáveis; aprovação do Raphael pendente).
-// Fatores sobre o preço-base/m² da calculadora. Não publicar nem enviar a academia sem aprovação.
+// Planos/simulator (nomes/faixas provisórios, editáveis; aprovação do Raphael pendente).
+// Fatores sobre o preço-base/m² da calculadora, nesta ordem: semanal, quinzenal,
+// mensal, trimestral, semestral e visita única/implantação.
+// Não publicar nem enviar a academia sem aprovação.
 const PACOTES = [
-  { nome: "GR Implantação Profunda", cadencia: "Única / entrada", min: 1.35, max: 1.65,
+  { nome: "GR Manutenção Recorrente", cadencia: "Semanal", min: 0.76, max: 0.88, visitasMes: 4.33,
+    inclui: "Visita semanal no modo enxuto: 6 fases, mapa tocável, paredes/pilastras antes do piso, frestas/emendas/bordas, antes/depois, relatório e selo QR. Menor valor por visita pela frequência." },
+  { nome: "GR Manutenção Recorrente", cadencia: "Quinzenal", min: 0.84, max: 0.96, visitasMes: 2.165,
+    inclui: "Idem semanal, com cadência quinzenal para uso intenso." },
+  { nome: "GR Manutenção Recorrente", cadencia: "Mensal", min: 0.92, max: 1.05, visitasMes: 1,
+    inclui: "Idem quinzenal, com cadência mensal e prioridade de agenda." },
+  { nome: "GR Manutenção Recorrente", cadencia: "Trimestral", min: 1.00, max: 1.15, visitasMes: 1 / 3,
+    inclui: "Idem mensal, com cadência trimestral." },
+  { nome: "GR Limpeza Profunda Periódica", cadencia: "Semestral", min: 1.18, max: 1.40, visitasMes: 1 / 6,
+    inclui: "Limpeza profunda semestral: protocolo completo reforçado em frestas, emendas e bordas, paredes/placas/pilastras, antes/depois nos mesmos ângulos, relatório e selo QR. Faixa provisória entre trimestral e implantação." },
+  { nome: "GR Implantação Profunda", cadencia: "Visita única / implantação", min: 1.35, max: 1.65, visitasMes: null,
     inclui: "Inspeção e mapa de zonas, foto ampla, aspiração seca, escovação/pré-limpeza de baixa umidade em frestas, emendas e bordas, extração, desinfecção de grau hospitalar com tempo de contato, remoção do excesso, secagem ventilada, antes/depois, relatório, ativação/atualização do selo QR e orientações de manutenção diária." },
-  { nome: "GR Manutenção Recorrente", cadencia: "Trimestral", min: 1.00, max: 1.15,
-    inclui: "Visita programada com protocolo completo por zonas, foco em frestas, emendas e bordas, fotos antes/depois, relatório, selo QR atualizado e registro no banco da academia." },
-  { nome: "GR Manutenção Recorrente", cadencia: "Mensal", min: 0.92, max: 1.05,
-    inclui: "Idem trimestral, com cadência mensal e prioridade de agenda." },
-  { nome: "GR Manutenção Recorrente", cadencia: "Quinzenal", min: 0.84, max: 0.96,
-    inclui: "Idem mensal, com cadência quinzenal para uso intenso." },
 ];
+// Preço-base por m² a partir dos parâmetros (sem deslocamento), igual à planilha.
+const baseM2Params = (p) => {
+  const maoObra = (Number(p.min_m2) / 60) * Number(p.valor_hora) * Number(p.equipe || 1);
+  const produtos = (Number(p.detergente_ml) / 1000) * Number(p.detergente_preco)
+    + (Number(p.quaternario_ml) / 1000) * Number(p.quaternario_preco);
+  return (maoObra + produtos) * (1 + Number(p.margem) / 100);
+};
 const faixaPacote = (pacote, baseM2, area, deslocamento = 0) => ({
   m2Min: baseM2 * pacote.min, m2Max: baseM2 * pacote.max,
   totalMin: baseM2 * pacote.min * area + Number(deslocamento || 0),
@@ -77,6 +90,23 @@ export default function DiagnosticoPanel() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [aberto, setAberto] = useState(null);
+  const [simArea, setSimArea] = useState("180");
+  const [simDesloc, setSimDesloc] = useState("0");
+  const [showFaixas, setShowFaixas] = useState(false);
+  const [pacotes, setPacotes] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("gr-faixas-planos") || "null");
+      if (Array.isArray(saved) && saved.length === PACOTES.length) {
+        return PACOTES.map((pac, i) => ({ ...pac, min: Number(saved[i]?.min) || pac.min, max: Number(saved[i]?.max) || pac.max }));
+      }
+    } catch (e) { /* usa padrão */ }
+    return PACOTES;
+  });
+  const setFator = (i, k, v) => {
+    const next = pacotes.map((pac, j) => (j === i ? { ...pac, [k]: v } : pac));
+    setPacotes(next);
+    try { localStorage.setItem("gr-faixas-planos", JSON.stringify(next.map(({ min, max }) => ({ min: Number(min) || 0, max: Number(max) || 0 })))); } catch (e) { /* sem persistir */ }
+  };
 
   const r = useMemo(() => calcular(form, params), [form, params]);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -129,8 +159,8 @@ export default function DiagnosticoPanel() {
 
   const gerarOrcamento = (d) => {
     const areaNum = Number(d.area) || 0;
-    const baseM2 = areaNum ? (Number(d.preco_visita) || 0) / areaNum : 0;
-    const pacotesRows = PACOTES.map((pacote) => {
+    const baseM2 = baseM2Params(params) || (areaNum ? (Number(d.preco_visita) || 0) / areaNum : 0);
+    const pacotesRows = pacotes.map((pacote) => {
       const f = faixaPacote(pacote, baseM2, areaNum);
       return `<tr><td><b>${pacote.nome}</b> — ${pacote.cadencia}<br><small>${pacote.inclui}</small></td><td>${brl(f.m2Min)}–${brl(f.m2Max)}/m²<br><b>${brl(f.totalMin)}–${brl(f.totalMax)}</b></td></tr>`;
     }).join("");
@@ -271,23 +301,60 @@ td:last-child{text-align:right;color:#fff}
       </div>
 
       <div className="mt-5 border border-[#4D7C33]/50 rounded-lg p-4">
-        <p className="text-white font-semibold">Pacotes vendáveis <span className="text-[#e3c565] text-xs">· nomes e faixas provisórios — aprovação do Raphael pendente</span></p>
-        <p className="text-white/50 text-xs mt-1">Faixas derivadas do preço-base da calculadora ({form.area ? brl(r.precoVisita / (Number(form.area) || 1)) : "—"}/m²). Não publicar no site/Instagram nem enviar a academia sem aprovação. Preço ainda não calibrado em serviço real.</p>
-        <div className="grid sm:grid-cols-2 gap-3 mt-3">
-          {PACOTES.map((pacote) => {
-            const areaNum = Number(form.area) || 0;
-            const baseM2 = areaNum ? r.precoVisita / areaNum : 0;
-            const f = faixaPacote(pacote, baseM2, areaNum);
+        <p className="text-white font-semibold">Simulador de planos <span className="text-[#e3c565] text-xs">· valores provisórios internos — aprovação do Raphael pendente</span></p>
+        <p className="text-white/50 text-xs mt-1">Digite a metragem e veja o valor de cada plano. Faixas derivadas do preço-base da calculadora ({brl(baseM2Params(params))}/m², sem deslocamento). Não publicar no site/Instagram nem enviar a academia sem aprovação. Preço ainda não calibrado em serviço real.</p>
+        <div className="grid grid-cols-2 gap-3 mt-3 max-w-md">
+          <div>
+            <Label className="text-white/60 text-xs">Área útil do tatame (m²)</Label>
+            <Input type="number" inputMode="decimal" value={simArea} onChange={(e) => setSimArea(e.target.value)}
+              className="bg-[#0A0F09] border-[#6FA84A]/70 text-white mt-1 text-lg font-bold" />
+          </div>
+          <div>
+            <Label className="text-white/60 text-xs">Deslocamento/visita (R$, opcional)</Label>
+            <Input type="number" inputMode="decimal" value={simDesloc} onChange={(e) => setSimDesloc(e.target.value)}
+              className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1 text-lg" />
+          </div>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3">
+          {pacotes.map((pacote) => {
+            const areaNum = Number(String(simArea).replace(",", ".")) || 0;
+            const f = faixaPacote(pacote, baseM2Params(params), areaNum, Number(String(simDesloc).replace(",", ".")) || 0);
             return (
               <div key={pacote.nome + pacote.cadencia} className="border border-[#3A3A3C]/50 rounded-lg p-3">
-                <p className="text-white text-sm font-semibold">{pacote.nome} <span className="text-[#6FA84A]">· {pacote.cadencia}</span></p>
-                <p className="text-[#6FA84A] font-black mt-1">{brl(f.m2Min)}–{brl(f.m2Max)}/m²</p>
-                <p className="text-white/60 text-xs">{areaNum ? `${brl(f.totalMin)}–${brl(f.totalMax)} para ${areaNum} m²` : "Informe a área para ver o total"}</p>
-                <p className="text-white/50 text-xs mt-2">{pacote.inclui}</p>
+                <p className="text-white text-sm font-semibold">{pacote.cadencia} <span className="text-white/50 font-normal">· {pacote.nome}</span></p>
+                <p className="text-[#6FA84A] font-black text-lg mt-1">{areaNum ? `${brl(f.totalMin)}–${brl(f.totalMax)}` : "—"}</p>
+                <p className="text-white/60 text-xs">por visita{areaNum ? ` para ${areaNum} m²` : ""} · {brl(f.m2Min)}–{brl(f.m2Max)}/m²</p>
+                <p className="text-white/50 text-xs mt-1">{pacote.visitasMes ? `Equiv. mensal: ${brl(f.totalMin * pacote.visitasMes)}–${brl(f.totalMax * pacote.visitasMes)}` : "Visita única, sem equivalente mensal"}</p>
+                <p className="text-white/40 text-xs mt-2">{pacote.inclui}</p>
               </div>
             );
           })}
         </div>
+        <Button variant="outline" onClick={() => setShowFaixas(!showFaixas)}
+          className="h-8 mt-3 border-[#3A3A3C]/70 text-white/80 hover:text-white hover:border-[#6FA84A] text-xs">
+          {showFaixas ? "Fechar edição das faixas" : "Editar faixas (fatores provisórios)"}
+        </Button>
+        {showFaixas && (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3 border border-[#3A3A3C]/50 rounded-lg p-3">
+            {pacotes.map((pacote, i) => (
+              <div key={pacote.cadencia} className="flex items-end gap-2">
+                <div className="flex-1">
+                  <Label className="text-white/60 text-xs">{pacote.cadencia} · fator mín.</Label>
+                  <Input type="number" inputMode="decimal" step="0.01" value={pacote.min}
+                    onChange={(e) => setFator(i, "min", e.target.value)}
+                    className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
+                </div>
+                <div className="flex-1">
+                  <Label className="text-white/60 text-xs">fator máx.</Label>
+                  <Input type="number" inputMode="decimal" step="0.01" value={pacote.max}
+                    onChange={(e) => setFator(i, "max", e.target.value)}
+                    className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
+                </div>
+              </div>
+            ))}
+            <p className="text-white/40 text-xs sm:col-span-2 lg:col-span-3">Fatores sobre o preço-base/m². Edição fica salva neste aparelho; para valer para todos, ajuste também na planilha de pacotes. Semanal é a menor por visita; semestral fica entre trimestral e implantação.</p>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-3 mt-5">
