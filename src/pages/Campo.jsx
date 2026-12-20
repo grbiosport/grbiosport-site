@@ -21,6 +21,24 @@ const ETAPAS = [
   { key: "secagem", titulo: "Secagem ventilada" },
   { key: "conferencia", titulo: "Conferência", foto: "depois", fotoLabel: "Foto depois (obrigatória)" },
 ];
+// Modo enxuto (serviço real): as mesmas chaves de etapas_zona, mas as
+// fases são do serviço inteiro. O operador toca no quadrante para marcar
+// a fase atual — sem abrir 7 etapas por zona. Secagem fecha a zona
+// (grava secagem + conferência, etapa_atual 7 = conferida, como antes).
+const FASES = [
+  { key: "aspiracao", titulo: "Aspiração seca", curto: "Aspiração", dica: "Aspiração geral a seco: paredes/placas e pilastras primeiro, depois o piso. Nada úmido ainda." },
+  { key: "pre_limpeza", titulo: "Escovação e pré-limpeza", curto: "Escovação", dica: "Baixa umidade em frestas, emendas e bordas." },
+  { key: "extracao", titulo: "Extração", curto: "Extração", dica: "Máquina por quadrantes; foto da extração/água turva abaixo." },
+  { key: "desinfeccao", titulo: "Desinfecção", curto: "Desinfecção", dica: "Aplicar e respeitar o tempo de contato do rótulo." },
+  { key: "excesso", titulo: "Remoção do excesso", curto: "Excesso", dica: "Libera quando o cronômetro de contato zerar." },
+  { key: "secagem", titulo: "Secagem e conferência", curto: "Secagem", dica: "Ventilar, retoque nas bordas, conferir e fotografar o depois nos mesmos ângulos." },
+];
+const FOTOS_ESSENCIAIS = [
+  { tipo: "ampla_oposta", titulo: "2ª foto ampla — lado oposto", dica: "Do canto oposto, mostrando a ligação entre os pedaços e as pilastras." },
+  { tipo: "antes", titulo: "Cantinhos em close", dica: "Cantos, frestas, bordas, base das pilastras e manchas." },
+  { tipo: "durante", titulo: "Extração / água turva", dica: "A prova do que saiu do tatame." },
+  { tipo: "depois", titulo: "Depois — mesmos ângulos", dica: "Repita as amplas e os cantinhos do antes, do mesmo lugar." },
+];
 const SUPERFICIES = ["Lona/vinil", "EVA", "Piso vinílico", "Madeira", "Borracha", "Outro"];
 const BUCKET = "fotos-servico";
 
@@ -122,6 +140,7 @@ export default function Campo() {
   const [etapasFeitas, setEtapasFeitas] = useState([]);
   const [fotosPorZona, setFotosPorZona] = useState({}); // zona_id -> {antes,durante,depois: signedUrl}
   const [fotoChegada, setFotoChegada] = useState(null); // foto ampla da chegada (fundo do mapa)
+  const [fotosGerais, setFotosGerais] = useState([]); // fotos essenciais do serviço (sem zona)
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [ordemExcluir, setOrdemExcluir] = useState(null); // ordem aguardando confirmacao de exclusao
@@ -227,6 +246,9 @@ export default function Campo() {
         mapa[f.zona_id][f.tipo || "durante"] = await signedUrl(f.url);
       }));
       setFotosPorZona(mapa);
+      const gerais = await Promise.all((data || []).filter((f) => !f.zona_id && f.tipo !== "panoramica")
+        .map(async (f) => ({ ...f, signed: await signedUrl(f.url) })));
+      setFotosGerais(gerais);
       const pano = [...(data || [])].reverse().find((f) => f.tipo === "panoramica");
       setFotoChegada(pano ? await signedUrl(pano.url) : null);
       return mapa;
@@ -324,7 +346,7 @@ export default function Campo() {
             onCriada={async (o) => { await carregarBase(); await abrirOrdem(o); }} />
         )}
         {view === "mapa" && ordem && (
-          <Mapa ordem={ordem} zonas={zonas} fotosPorZona={fotosPorZona} fotoChegada={fotoChegada} pasta={`${pastaAcademia}/${ordem.id}`} progresso={progresso} conferidas={conferidas} busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
+          <Mapa key={ordem.id} ordem={ordem} zonas={zonas} fotosPorZona={fotosPorZona} fotosGerais={fotosGerais} fotoChegada={fotoChegada} now={now} user={user} pasta={`${pastaAcademia}/${ordem.id}`} progresso={progresso} conferidas={conferidas} busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
             onOrdemAtualizada={async (o) => { setOrdem(o); await recarregarZonas(o.id); }}
             onRecarregar={async () => { await recarregarZonas(ordem.id); }}
             onVoltar={() => { limparNav(); setOrdem(null); setView("hoje"); carregarBase(); }}
@@ -439,7 +461,7 @@ function Hoje({ ordens, loading, busy, now, onNova, onGaleria, onAbrir, onExclui
   return (
     <section>
       <h2 className="text-2xl font-extrabold tracking-tight mb-1">Hoje e próximas</h2>
-      <p className="text-[#4A6B52] text-sm mb-5">Toque numa ordem para abrir o mapa de zonas. Zona verde é zona feita — não repete.</p>
+      <p className="text-[#4A6B52] text-sm mb-5">Toque numa ordem: foto ampla, fases do serviço no mapa e fotos essenciais. Quadrante verde é quadrante pronto na fase — não repete.</p>
       <div className="grid sm:grid-cols-2 gap-3 mb-6">
         <button className={btnVerde} onClick={onNova}><Plus className="w-5 h-5" /> Nova ordem</button>
         <button className={btnClaro} onClick={onGaleria}><Images className="w-5 h-5" /> Banco de fotos antes/depois</button>
@@ -630,8 +652,14 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   );
 }
 
-function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onOrdemAtualizada, onVoltar, onIniciar, onZona, onPrimeiraFoto, onFechamento, onRelatorio, onExcluir }) {
+function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, now, user, pasta, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onOrdemAtualizada, onVoltar, onIniciar, onZona, onPrimeiraFoto, onFechamento, onRelatorio, onExcluir }) {
   const [editandoFormato, setEditandoFormato] = useState(false);
+  // Enxuto é o padrão do serviço real; detalhado (7 etapas/zona) fica
+  // como opção de POP/treinamento, sem apagar dado nenhum.
+  const [modo, setModo] = useState(() => { try { return localStorage.getItem("gr-campo-modo") || "enxuto"; } catch { return "enxuto"; } });
+  const [faseSel, setFaseSel] = useState(null);
+  const [enviandoFoto, setEnviandoFoto] = useState("");
+  const trocarModo = (m) => { setModo(m); try { localStorage.setItem("gr-campo-modo", m); } catch {} };
   const [previewChegada, setPreviewChegada] = useState(null);
   const [largura, setLargura] = useState(ordem.largura_m ? String(ordem.largura_m).replace(".", ",") : "");
   const [comprimento, setComprimento] = useState(ordem.comprimento_m ? String(ordem.comprimento_m).replace(".", ",") : "");
@@ -654,6 +682,117 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
   const sugLins = compN > 0 ? Math.min(30, Math.max(1, Math.ceil(compN / 3))) : null;
   const gradeMuda = (sugCols && sugCols !== ordem.colunas) || (sugLins && sugLins !== ordem.linhas);
   const jaTrabalhou = zonas.some((z) => z.estado === "conferida" || (z.etapa_atual || 0) > 0);
+  // --- Modo enxuto: fases do serviço inteiro sobre o mapa ---
+  const zonasAtivasMapa = zonas.filter((z) => z.estado !== "desativada");
+  const faseAuto = (() => {
+    for (let i = 0; i < FASES.length; i++)
+      if (zonasAtivasMapa.some((z) => (z.etapa_atual || 0) <= i)) return i;
+    return FASES.length - 1;
+  })();
+  const faseIdx = faseSel === null ? faseAuto : Math.min(faseSel, FASES.length - 1);
+  const fase = FASES[faseIdx];
+  const feitasNaFase = zonasAtivasMapa.filter((z) => (z.etapa_atual || 0) > faseIdx).length;
+  const progressoFases = zonasAtivasMapa.length
+    ? Math.round((zonasAtivasMapa.reduce((acc, z) => acc + Math.min(z.etapa_atual || 0, FASES.length), 0) / (zonasAtivasMapa.length * FASES.length)) * 100)
+    : 0;
+  const contatoInicioMs = zonasAtivasMapa.map((z) => z.contato_iniciado_em).filter(Boolean)
+    .map((v) => new Date(v).getTime()).sort((a, b) => b - a)[0] || null;
+  const contatoRestante = contatoInicioMs
+    ? Math.max(0, (ordem.contato_minimo_seg ?? 600) - Math.floor((now - contatoInicioMs) / 1000))
+    : null;
+
+  const gravarFaseZonas = async (lista, marcar) => {
+    const agora = new Date().toISOString();
+    if (marcar) {
+      const registros = lista.flatMap((z) => {
+        const base = [{ zona_id: z.id, etapa: fase.key, feita_em: agora, feita_por: user?.email || null, foto_url: null }];
+        if (fase.key === "secagem") base.push({ zona_id: z.id, etapa: "conferencia", feita_em: agora, feita_por: user?.email || null, foto_url: null });
+        return base;
+      });
+      const { error } = await supabase.from("etapas_zona").upsert(registros, { onConflict: "zona_id,etapa" });
+      if (error) throw error;
+    } else {
+      const chaves = fase.key === "secagem" ? [fase.key, "conferencia"] : [fase.key];
+      const { error } = await supabase.from("etapas_zona").delete()
+        .in("zona_id", lista.map((z) => z.id)).in("etapa", chaves);
+      if (error) throw error;
+    }
+    await Promise.all(lista.map(async (z) => {
+      const patch = marcar
+        ? { etapa_atual: fase.key === "secagem" ? 7 : faseIdx + 1,
+            estado: fase.key === "secagem" ? "conferida" : "em_andamento",
+            ...(fase.key === "secagem" ? { concluida_em: agora } : {}),
+            ...(fase.key === "desinfeccao" && !z.contato_iniciado_em ? { contato_iniciado_em: agora } : {}) }
+        : { etapa_atual: faseIdx, estado: faseIdx === 0 ? "pendente" : "em_andamento", concluida_em: null };
+      const { error } = await supabase.from("zonas").update(patch).eq("id", z.id);
+      if (error) throw error;
+    }));
+  };
+
+  const tocarZonaEnxuto = async (z) => {
+    if (ordem.status === "concluida") { setAviso("Ordem concluída — mapa travado."); return; }
+    const atualZ = z.etapa_atual || 0;
+    const jaFez = atualZ > faseIdx;
+    if (!jaFez && atualZ < faseIdx) {
+      setAviso(`Zona ${z.codigo} ainda está em “${FASES[atualZ].titulo}”. Termine as fases na ordem.`); return;
+    }
+    if (jaFez && atualZ > faseIdx + 1 && !(fase.key === "secagem" && atualZ === 7)) {
+      setAviso(`Zona ${z.codigo} já avançou para “${FASES[Math.min(atualZ, 5)].titulo}” — desmarque a fase mais recente primeiro.`); return;
+    }
+    if (!jaFez && fase.key === "excesso" && contatoRestante > 0) {
+      setErro(`Tempo de contato ainda correndo: faltam ${mmss(contatoRestante)}. A remoção do excesso libera ao zerar.`); return;
+    }
+    if (jaFez && fase.key === "secagem" && !window.confirm(`Reabrir a zona ${z.codigo}? Ela sai de conferida e volta para secagem.`)) return;
+    setBusy(true); setErro("");
+    try {
+      await gravarFaseZonas([z], !jaFez);
+      setAviso(jaFez ? `${fase.titulo} desmarcada na zona ${z.codigo}.`
+        : fase.key === "secagem" ? `Zona ${z.codigo} conferida e travada ✓`
+        : `${fase.titulo} pronta na zona ${z.codigo} ✓`);
+      await onRecarregar();
+    } catch (e) { setErro(`Não foi possível ${jaFez ? "desmarcar" : "marcar"} a zona ${z.codigo}: ${e.message || e}`); }
+    finally { setBusy(false); }
+  };
+
+  const marcarTodasNaFase = async (marcar) => {
+    if (ordem.status === "concluida") return;
+    if (marcar && fase.key === "excesso" && contatoRestante > 0) {
+      setErro(`Tempo de contato ainda correndo: faltam ${mmss(contatoRestante)}.`); return;
+    }
+    const lista = zonasAtivasMapa.filter((z) => marcar
+      ? (z.etapa_atual || 0) === faseIdx
+      : (z.etapa_atual || 0) === faseIdx + 1 || (fase.key === "secagem" && (z.etapa_atual || 0) === 7));
+    if (!lista.length) { setAviso(marcar ? "Nenhuma zona esperando esta fase." : "Nada para desmarcar nesta fase."); return; }
+    if (marcar && fase.key === "secagem" && !window.confirm(`Conferir e travar ${lista.length} zona(s) de uma vez?`)) return;
+    setBusy(true); setErro("");
+    try {
+      await gravarFaseZonas(lista, marcar);
+      setAviso(marcar ? `${fase.titulo}: ${lista.length} zona(s) marcadas de uma vez ✓` : `${fase.titulo} desmarcada em ${lista.length} zona(s).`);
+      await onRecarregar();
+    } catch (e) { setErro(`Não foi possível atualizar as zonas: ${e.message || e}`); }
+    finally { setBusy(false); }
+  };
+
+  // Fotos essenciais do serviço inteiro (antes/cantinhos, extração/água
+  // turva, depois) — câmera ou galeria, sem foto por zona.
+  const enviarFotoEssencial = async (tipo, file) => {
+    if (!file) return;
+    onPrimeiraFoto?.();
+    setEnviandoFoto(tipo); setBusy(true); setErro("");
+    try {
+      const { blob, antes, depois } = await comprimirFoto(file);
+      const path = `${pasta}/essencial-${tipo}-${Date.now()}.jpg`;
+      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false });
+      if (upErr) throw upErr;
+      const { error: fErr } = await supabase.from("fotos_servico").insert({
+        ordem_id: ordem.id, zona_id: null, tipo, url: path, tirada_em: new Date().toISOString(),
+      });
+      if (fErr) throw fErr;
+      setAviso(`Foto registrada ✓ (${fmtKB(antes)} → ${fmtKB(depois)}). Pode adicionar quantas precisar.`);
+      await onRecarregar();
+    } catch (e) { setErro(`Não foi possível enviar a foto: ${e.message || e}`); }
+    finally { setBusy(false); setEnviandoFoto(""); }
+  };
 
   // Foto ampla da chegada: vira o fundo do mapa, com a grade por cima.
   const enviarFotoChegada = async (file) => {
@@ -714,11 +853,17 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
   const ativas = zonas.filter((z) => z.estado !== "desativada").length;
   const cor = (z) =>
     z.estado === "desativada" ? "bg-transparent border-dashed border-[#7A9B82]/50 text-[#7A9B82] opacity-50"
+    : modo === "enxuto" && (z.etapa_atual || 0) > faseIdx ? "bg-[#2E7D32] text-white border-[#2E7D32]"
+    : modo === "enxuto" && (z.etapa_atual || 0) < faseIdx ? "bg-amber-200 text-amber-950 border-amber-400"
     : z.estado === "conferida" ? "bg-[#2E7D32] text-white border-[#2E7D32]"
     : (z.etapa_atual || 0) > 0 ? "bg-amber-200 text-amber-950 border-amber-300"
     : "bg-white text-[#4A6B52] border-[#2E7D32]/20";
   const tocarZona = async (z) => {
-    if (!editandoFormato) { if (z.estado !== "desativada") onZona(z); return; }
+    if (!editandoFormato) {
+      if (z.estado === "desativada") return;
+      if (modo === "enxuto") { await tocarZonaEnxuto(z); return; }
+      onZona(z); return;
+    }
     if (z.estado === "conferida" || (z.etapa_atual || 0) > 0) { setErro(`Zona ${z.codigo} já tem serviço registrado — não dá para tirar do mapa.`); return; }
     setBusy(true); setErro("");
     const novo = z.estado === "desativada" ? "pendente" : "desativada";
@@ -734,12 +879,12 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
         <h2 className="text-2xl font-extrabold tracking-tight">{ordem.academia_nome}</h2>
         <p className="text-sm text-[#4A6B52] mt-1">{fmtData(ordem.data_agendada)} · {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · contato mínimo {Math.round((ordem.contato_minimo_seg || 600) / 60)} min</p>
         <div className="mt-4 h-4 rounded-full bg-[#DCEBDA] overflow-hidden" role="progressbar" aria-valuenow={progresso} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full bg-[#2E7D32] transition-all" style={{ width: `${progresso}%` }} />
+          <div className="h-full bg-[#2E7D32] transition-all" style={{ width: `${modo === "enxuto" ? progressoFases : progresso}%` }} />
         </div>
-        <p className="text-sm font-semibold mt-2">{progresso}% concluído · {conferidas}/{ativas} zonas conferidas{zonas.length > ativas ? ` · ${zonas.length - ativas} fora do tatame` : ""}</p>
+        <p className="text-sm font-semibold mt-2">{modo === "enxuto" ? `${progressoFases}% das fases · ` : `${progresso}% concluído · `}{conferidas}/{ativas} zonas conferidas{zonas.length > ativas ? ` · ${zonas.length - ativas} fora do tatame` : ""}</p>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#4A6B52] mt-2">
           <span><i className="inline-block w-3 h-3 rounded bg-white border border-[#2E7D32]/30 align-middle mr-1" />pendente</span>
-          <span><i className="inline-block w-3 h-3 rounded bg-amber-200 align-middle mr-1" />em andamento</span>
+          <span><i className="inline-block w-3 h-3 rounded bg-amber-200 align-middle mr-1" />{modo === "enxuto" ? "atrás na fase" : "em andamento"}</span>
           <span><i className="inline-block w-3 h-3 rounded bg-[#2E7D32] align-middle mr-1" />conferida (travada)</span>
           <span>📷 com foto = pedaço mapeado</span>
         </div>
@@ -747,7 +892,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
         {ordem.status !== "concluida" && (
           <div className="mt-5 rounded-2xl border border-[#2E7D32]/25 bg-white/70 p-4">
             <p className="font-bold">1 · Foto ampla da chegada</p>
-            <p className="text-sm text-[#4A6B52] mt-1">{fundoMapa ? "A foto é o fundo do mapa, com a grade de quadrantes por cima. Troque se ficou torta ou cortada." : "De um canto, pegando o tatame inteiro. Ela vira o fundo do mapa, com a grade de quadrantes por cima."}</p>
+            <p className="text-sm text-[#4A6B52] mt-1">{fundoMapa ? "A foto é o fundo do mapa, com a grade de quadrantes por cima. Troque se ficou torta ou cortada." : "Da quina, celular alto, grande-angular e sem zoom, pegando o tatame inteiro. Ela vira o fundo do mapa, com a grade por cima."}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
               <label className={`${fundoMapa ? btnClaro : btnVerde} cursor-pointer ${busy ? "opacity-40 pointer-events-none" : ""}`}>
                 {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}
@@ -782,6 +927,65 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
           </div>
         )}
 
+        {ordem.status !== "concluida" && (
+          <div className="mt-5 rounded-2xl border-2 border-[#2E7D32]/35 bg-[#EFF7EC] p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-extrabold text-lg flex-1 min-w-[160px]">Serviço em fases</p>
+              <div className="flex rounded-full bg-white border border-[#2E7D32]/30 p-1" role="group" aria-label="Modo de trabalho">
+                <button disabled={busy} onClick={() => trocarModo("enxuto")}
+                  className={`min-h-[48px] px-4 rounded-full font-bold text-sm ${modo === "enxuto" ? "bg-[#2E7D32] text-white" : "text-[#33513A]"}`}>Enxuto</button>
+                <button disabled={busy} onClick={() => trocarModo("detalhado")}
+                  className={`min-h-[48px] px-4 rounded-full font-bold text-sm ${modo === "detalhado" ? "bg-[#2E7D32] text-white" : "text-[#33513A]"}`}>Detalhado (POP)</button>
+              </div>
+            </div>
+            {modo === "enxuto" ? (
+              <>
+                <p className="text-sm text-[#33513A] mt-2">
+                  <b>Uso em 30s:</b> foto ampla + medidas → escolha a fase → toque nos quadrantes prontos
+                  (ou “marcar todas”) → fotos essenciais → assinatura. Sem abrir etapa por zona.
+                </p>
+                <ol className="text-sm text-[#33513A] mt-2 grid gap-1 list-decimal ml-5">
+                  <li><b>Fotos:</b> ampla da quina (celular alto, grande-angular, sem zoom) → 2ª ampla do lado oposto/ligação dos pedaços → cantinhos, frestas, bordas e pilastras em close.</li>
+                  <li><b>Sequência:</b> paredes/placas e pilastras antes do piso final (ou aspiração geral primeiro), depois o piso por fases e retoque nas bordas no fim.</li>
+                  <li><b>Depois:</b> repita os mesmos ângulos do antes.</li>
+                </ol>
+                <div className="flex gap-2 mt-4 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="Fases do serviço">
+                  {FASES.map((f, i) => {
+                    const feitas = zonasAtivasMapa.filter((z) => (z.etapa_atual || 0) > i).length;
+                    const completa = zonasAtivasMapa.length > 0 && feitas === zonasAtivasMapa.length;
+                    return (
+                      <button key={f.key} role="tab" aria-selected={i === faseIdx} disabled={busy}
+                        onClick={() => setFaseSel(i)}
+                        className={`shrink-0 min-h-[64px] px-4 rounded-2xl border-2 font-bold text-left active:scale-95 transition ${i === faseIdx ? "bg-[#2E7D32] text-white border-[#2E7D32]" : completa ? "bg-[#DCEBDA] text-[#1B4D22] border-[#2E7D32]/40" : "bg-white text-[#33513A] border-[#2E7D32]/25"}`}>
+                        <span className="block text-sm">{i + 1}. {f.curto} {completa ? "✓" : ""}</span>
+                        <span className={`block text-xs font-semibold ${i === faseIdx ? "text-emerald-100" : "text-[#4A6B52]"}`}>{feitas}/{zonasAtivasMapa.length} zonas</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="font-bold mt-3">{faseIdx + 1} · {fase.titulo} <span className="text-[#2E7D32]">({feitasNaFase}/{zonasAtivasMapa.length})</span></p>
+                <p className="text-sm text-[#4A6B52]">{fase.dica} Toque no quadrante pronto no mapa abaixo; toque de novo para desmarcar.</p>
+                {(fase.key === "desinfeccao" || fase.key === "excesso") && contatoRestante !== null && (
+                  <div className={`rounded-2xl px-4 py-3 mt-3 text-center ${contatoRestante > 0 ? "bg-amber-50 border border-amber-300" : "bg-[#E7F4E4] border border-[#2E7D32]/40"}`}>
+                    <p className="text-xs font-bold tracking-wide text-[#6B5200] flex items-center justify-center gap-1"><Timer className="w-4 h-4" /> TEMPO DE CONTATO</p>
+                    <p className="text-4xl font-extrabold tabular-nums">{contatoRestante > 0 ? mmss(contatoRestante) : "Liberado ✓"}</p>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
+                  <button className={btnVerde} disabled={busy || feitasNaFase === zonasAtivasMapa.length} onClick={() => marcarTodasNaFase(true)}>
+                    <Check className="w-5 h-5" /> Marcar todas nesta fase
+                  </button>
+                  <button className={btnClaro} disabled={busy || feitasNaFase === 0} onClick={() => marcarTodasNaFase(false)}>
+                    Desmarcar todas da fase
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-[#33513A] mt-2">Modo detalhado do POP: toque numa zona para abrir as 7 etapas dela, com foto obrigatória no antes, extração e depois. Os dados são os mesmos do modo enxuto.</p>
+            )}
+          </div>
+        )}
+
         <div className="relative mt-5 rounded-3xl overflow-hidden">
           {fundoMapa && <img src={fundoMapa} alt="Foto ampla do tatame na chegada" className="absolute inset-0 w-full h-full object-cover" />}
           {fundoMapa && <span className="absolute inset-0 bg-black/15" />}
@@ -792,8 +996,8 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
             const temFoto = Boolean(fz.antes || fz.durante || fz.depois);
             const sobreFoto = fundoMapa
               ? z.estado === "desativada" ? "bg-black/45 border-dashed border-white/70 text-white/80"
-              : z.estado === "conferida" ? "bg-[#2E7D32]/75 text-white border-white/80 backdrop-blur-[1px]"
-              : (z.etapa_atual || 0) > 0 ? "bg-amber-300/75 text-amber-950 border-white/80 backdrop-blur-[1px]"
+              : (modo === "enxuto" ? (z.etapa_atual || 0) > faseIdx : z.estado === "conferida") ? "bg-[#2E7D32]/75 text-white border-white/80 backdrop-blur-[1px]"
+              : (modo === "enxuto" ? (z.etapa_atual || 0) < faseIdx : (z.etapa_atual || 0) > 0) ? "bg-amber-300/75 text-amber-950 border-white/80 backdrop-blur-[1px]"
               : "bg-white/30 text-white border-white/80 backdrop-blur-[1px]"
               : null;
             return (
@@ -804,7 +1008,9 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
               {thumb && <span className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-black/25" />}
               <span className="relative drop-shadow">{z.estado === "desativada" ? "✕" : z.codigo}</span>
               <span className="relative flex items-center gap-1">
-                {z.estado === "conferida" ? <Lock className="w-3.5 h-3.5" /> : (z.etapa_atual || 0) > 0 ? <span className="text-[10px] font-semibold drop-shadow">{z.etapa_atual}/7</span> : null}
+                {modo === "enxuto" && (z.etapa_atual || 0) > faseIdx ? <Check className="w-4 h-4" />
+                  : z.estado === "conferida" ? <Lock className="w-3.5 h-3.5" />
+                  : (z.etapa_atual || 0) > 0 ? <span className="text-[10px] font-semibold drop-shadow">{Math.min(z.etapa_atual, 6)}/6</span> : null}
                 {temFoto && <Camera className="w-3.5 h-3.5" />}
               </span>
               {temFoto && (
@@ -819,7 +1025,44 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
           })}
         </div>
         </div>
-        {fundoMapa && <p className="text-xs text-[#4A6B52] mt-2">Foto ampla da chegada ao fundo, grade por cima: verde translúcido = conferida, âmbar = em andamento, claro = pendente, escuro com ✕ = fora do tatame.</p>}
+        {fundoMapa && <p className="text-xs text-[#4A6B52] mt-2">Foto ampla da chegada ao fundo, grade por cima: verde = pronta na fase, âmbar = atrás na fase, claro = esperando a fase, escuro com ✕ = fora do tatame.</p>}
+
+        {modo === "enxuto" && ordem.status !== "concluida" && (
+          <div className="mt-5 rounded-2xl border border-[#2E7D32]/25 bg-white/70 p-4">
+            <p className="font-extrabold">Fotos essenciais do serviço</p>
+            <p className="text-sm text-[#4A6B52] mt-1">Poucas e boas, câmera ou galeria. A 1ª ampla é a foto de chegada acima; complete o roteiro aqui.</p>
+            <div className="grid gap-3 mt-3">
+              {FOTOS_ESSENCIAIS.map((slot) => {
+                const doTipo = fotosGerais.filter((f) => f.tipo === slot.tipo);
+                return (
+                  <div key={slot.tipo} className="rounded-2xl bg-white border border-[#2E7D32]/20 p-3">
+                    <p className="font-bold">{slot.titulo} {doTipo.length ? <span className="text-[#2E7D32]">✓ {doTipo.length}</span> : ""}</p>
+                    <p className="text-sm text-[#4A6B52]">{slot.dica}</p>
+                    {doTipo.length > 0 && (
+                      <div className="flex gap-2 mt-2 overflow-x-auto pb-1">
+                        {doTipo.map((f) => f.signed && (
+                          <img key={f.id} src={f.signed} alt={slot.titulo} loading="lazy" className="w-20 h-16 object-cover rounded-xl border-2 border-[#2E7D32]/40 shrink-0" />
+                        ))}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2.5 mt-2.5">
+                      <label className={`${btnClaro} cursor-pointer ${busy ? "opacity-40 pointer-events-none" : ""}`}>
+                        {enviandoFoto === slot.tipo ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />} Tirar foto
+                        <input type="file" accept="image/*" capture="environment" className="hidden" disabled={busy}
+                          onChange={(e) => { enviarFotoEssencial(slot.tipo, e.target.files?.[0]); e.target.value = ""; }} />
+                      </label>
+                      <label className={`${btnClaro} cursor-pointer ${busy ? "opacity-40 pointer-events-none" : ""}`}>
+                        <Images className="w-5 h-5" /> Galeria
+                        <input type="file" accept="image/*" className="hidden" disabled={busy}
+                          onChange={(e) => { enviarFotoEssencial(slot.tipo, e.target.files?.[0]); e.target.value = ""; }} />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {editandoFormato && <p className="text-sm text-[#33513A] bg-[#E7F4E4] border border-[#2E7D32]/25 rounded-2xl px-4 py-3 mt-4">Editando formato: toque nas células onde <b>não há tatame</b> (pedaço menor do L, pilar, porta) para tirar do mapa. Toque de novo para voltar. Zona já trabalhada não sai.</p>}
         <div className="grid gap-3 mt-6">
@@ -836,7 +1079,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
             <button className={btnVerde} onClick={onFechamento}><Check className="w-5 h-5" /> Mapa 100% — fechamento e assinatura</button>
           )}
           {progresso < 100 && ordem.status !== "concluida" && (
-            <p className="text-center text-sm text-[#4A6B52]">O fechamento libera com 100% das zonas conferidas.</p>
+            <p className="text-center text-sm text-[#4A6B52]">O fechamento libera quando todas as zonas passarem pela secagem/conferência.</p>
           )}
           {ordem.status === "concluida" && (
             <button className={btnVerde} onClick={onRelatorio}><Printer className="w-5 h-5" /> Ver relatório</button>
@@ -1178,7 +1421,7 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
         <h2 className="text-2xl font-extrabold tracking-tight mt-5">Relatório de higienização</h2>
         <p className="mt-1 text-[#33513A]"><b>{ordem.academia_nome}</b> · {fmtData(ordem.concluida_em || ordem.data_agendada)}</p>
         <p className="text-sm text-[#4A6B52] mt-1">
-          Superfície: {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · {zonas.length} zonas · tempo de contato mínimo de {Math.round((ordem.contato_minimo_seg || 600) / 60)} min por zona
+          Superfície: {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · {zonas.length} zonas · tempo de contato mínimo de {Math.round((ordem.contato_minimo_seg || 600) / 60)} min
           {ordem.iniciada_em ? ` · início ${fmtData(ordem.iniciada_em)}` : ""}{ordem.concluida_em ? ` · término ${fmtData(ordem.concluida_em)}` : ""}
           {duracaoServicoSeg(ordem, Date.now()) !== null ? <> · <b>tempo de serviço: {fmtDuracao(duracaoServicoSeg(ordem, Date.now()))}</b></> : ""}
         </p>
@@ -1198,10 +1441,30 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
         </div>
         <p className="text-sm text-[#4A6B52] mt-2">{zonas.filter((z) => z.estado === "conferida").length}/{zonas.length} zonas conferidas.</p>
 
-        <h3 className="font-bold mt-6 mb-2">Método aplicado em cada zona</h3>
+        <h3 className="font-bold mt-6 mb-2">Método aplicado</h3>
         <ol className="list-decimal ml-5 text-sm text-[#33513A] grid gap-1">
-          {ETAPAS.map((e) => <li key={e.key}>{e.titulo}</li>)}
+          {FASES.map((f) => <li key={f.key}>{f.titulo}</li>)}
         </ol>
+        <p className="text-sm text-[#4A6B52] mt-2">Paredes/placas e pilastras antes do piso final; frestas, emendas e bordas em todas as fases; retoque nas bordas na conferência.</p>
+        {FOTOS_ESSENCIAIS.some((slot) => fotos.some((f) => !f.zona_id && f.tipo === slot.tipo && f.signed)) && (
+          <>
+            <h3 className="font-bold mt-6 mb-3">Fotos do serviço</h3>
+            <div className="grid gap-5">
+              {FOTOS_ESSENCIAIS.map((slot) => {
+                const doTipo = fotos.filter((f) => !f.zona_id && f.tipo === slot.tipo && f.signed);
+                if (!doTipo.length) return null;
+                return (
+                  <figure key={slot.tipo}>
+                    <figcaption className="text-sm font-bold mb-1.5">{slot.titulo}</figcaption>
+                    <div className="grid grid-cols-2 gap-2">
+                      {doTipo.map((f) => <img key={f.id} src={f.signed} alt={slot.titulo} className="w-full aspect-[4/3] object-cover rounded-2xl" />)}
+                    </div>
+                  </figure>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         {porZona.some((p) => p.antes || p.depois || p.contatoMin !== null) && (
           <>
@@ -1285,7 +1548,7 @@ function Galeria({ academias, onVoltar, setErro }) {
       {loading ? (
         <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 text-[#2E7D32] animate-spin" /></div>
       ) : grupos.length === 0 ? (
-        <div className={`${card} text-center text-[#4A6B52]`}>Nenhuma foto ainda para este filtro. As fotos nascem nas etapas 1, 3 e 7 de cada zona.</div>
+        <div className={`${card} text-center text-[#4A6B52]`}>Nenhuma foto ainda para este filtro. As fotos nascem na chegada e nas fotos essenciais do serviço.</div>
       ) : (
         <div className="grid gap-5">
           {grupos.map(({ ordem, pares }) => (
@@ -1295,12 +1558,12 @@ function Galeria({ academias, onVoltar, setErro }) {
               <div className="grid sm:grid-cols-2 gap-5">
                 {pares.map(([codigo, tipos]) => (
                   <figure key={codigo}>
-                    <figcaption className="text-sm font-bold mb-1.5">{codigo === "geral" ? "Foto ampla da chegada" : `Zona ${codigo}`}</figcaption>
+                    <figcaption className="text-sm font-bold mb-1.5">{codigo === "geral" ? "Fotos do serviço" : `Zona ${codigo}`}</figcaption>
                     <div className="grid grid-cols-2 gap-2">
-                      {["panoramica", "antes", "durante", "depois"].filter((t) => tipos[t]?.signed).map((t) => (
+                      {["panoramica", "ampla_oposta", "antes", "durante", "depois"].filter((t) => tipos[t]?.signed).map((t) => (
                         <div key={t} className={t === "durante" || t === "panoramica" ? "col-span-2" : ""}>
                           <img src={tipos[t].signed} alt={`${codigo === "geral" ? "Foto ampla" : `Zona ${codigo}`} — ${t}`} loading="lazy" className="w-full aspect-[4/3] object-cover rounded-2xl" />
-                          <p className="text-xs text-center text-[#4A6B52] mt-1 capitalize">{t === "durante" ? "Extração" : t === "panoramica" ? "Chegada — fundo do mapa" : t}</p>
+                          <p className="text-xs text-center text-[#4A6B52] mt-1 capitalize">{t === "durante" ? "Extração / água turva" : t === "panoramica" ? "Chegada — fundo do mapa" : t === "ampla_oposta" ? "2ª ampla — lado oposto" : t === "antes" ? "Cantinhos / antes" : t}</p>
                         </div>
                       ))}
                     </div>
