@@ -100,6 +100,7 @@ const EMPTY = {
   academia: "", bairro: "", tipo_piso: PISO_DEFAULT, area: "", alunos_dia: "", aulas_dia: "",
   odor: "Leve", manchas: "Poucas", umidade: "Não", sujeira_placas: "Pouca",
   ventilacao: "Boa", treino_infantil: "Não",
+  ultima_higienizacao: "Não sabe", frestas_emendas_bordas: "Sujeira leve", observacoes: "",
 };
 const PARAM_DEFAULT = { valor_hora: 60, equipe: 2, deslocamento: 0, margem: 40, min_m2: 1.2, detergente_preco: 25, detergente_ml: 15, quaternario_preco: 60, quaternario_ml: 10 };
 
@@ -207,7 +208,9 @@ td:last-child{text-align:right;color:#fff}
 <tr><td>Uso</td><td>${d.alunos_dia} alunos/dia · ${d.aulas_dia} aulas/dia</td></tr>
 <tr><td>Odor / Manchas / Umidade</td><td>${d.odor} / ${d.manchas} / ${d.umidade}</td></tr>
 <tr><td>Sujeira entre placas / Ventilação</td><td>${d.sujeira_placas} / ${d.ventilacao}</td></tr>
-<tr><td>Treino infantil</td><td>${d.treino_infantil}</td></tr>
+<tr><td>Aula infantil</td><td>${d.treino_infantil}</td></tr>
+<tr><td>Última higienização</td><td>${d.ultima_higienizacao || "—"}</td></tr>
+<tr><td>Frestas, emendas e bordas</td><td>${d.frestas_emendas_bordas || "—"}</td></tr>${d.observacoes ? `<tr><td>Observações</td><td>${d.observacoes}</td></tr>` : ""}
 <tr><td>Score de risco</td><td>${d.score}/140 — ${d.risco}</td></tr>
 </table></div>
 <div class="card grid">
@@ -276,18 +279,35 @@ td:last-child{text-align:right;color:#fff}
       )}
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        <Sel label="Tipo de piso" k="tipo_piso" options={PISOS} />
-        <Sel label="Aula infantil" k="treino_infantil" options={["Sim", "Não"]} />
-        <Num label="Área do piso (m²) *" k="area" ph="Ex.: 120" />
-        <Num label="Alunos por dia" k="alunos_dia" ph="Ex.: 80" />
-        <Num label="Aulas por dia" k="aulas_dia" ph="Ex.: 6" />
-        <Sel label="Manchas" k="manchas" options={Object.keys(MANCHAS)} />
-        <Sel label="Sujeira entre placas" k="sujeira_placas" options={Object.keys(SUJEIRA)} />
         <div>
           <Label className="text-white/60 text-xs">Academia *</Label>
           <Input value={form.academia} onChange={(e) => set("academia", e.target.value)} placeholder="Nome da academia"
             className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
         </div>
+        <div>
+          <Label className="text-white/60 text-xs">Bairro</Label>
+          <Input value={form.bairro} onChange={(e) => set("bairro", e.target.value)}
+            className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
+        </div>
+        <Sel label="Tipo de piso" k="tipo_piso" options={PISOS} />
+        <Sel label="Aula infantil" k="treino_infantil" options={["Sim", "Não"]} />
+        <Num label="Área do piso (m²) *" k="area" ph="Ex.: 120" />
+        <Num label="Alunos por dia" k="alunos_dia" ph="Ex.: 80" />
+        <Num label="Aulas por dia" k="aulas_dia" ph="Ex.: 6" />
+        <Sel label="Última higienização" k="ultima_higienizacao" options={["Nunca", "Há mais de 6 meses", "Há 3–6 meses", "Há 1–3 meses", "Há menos de 1 mês", "Não sabe"]} />
+        <Sel label="Manchas" k="manchas" options={Object.keys(MANCHAS)} />
+        <Sel label="Sujeira entre placas" k="sujeira_placas" options={Object.keys(SUJEIRA)} />
+        <Sel label="Odor" k="odor" options={Object.keys(ODOR)} />
+        <Sel label="Frestas, emendas e bordas" k="frestas_emendas_bordas" options={["Limpas", "Sujeira leve", "Sujeira acumulada", "Muito sujas"]} />
+        <Sel label="Umidade" k="umidade" options={["Sim", "Não"]} />
+        <Sel label="Ventilação" k="ventilacao" options={Object.keys(VENT)} />
+        <div className="sm:col-span-2 lg:col-span-3">
+          <Label className="text-white/60 text-xs">Observações</Label>
+          <textarea value={form.observacoes} onChange={(e) => set("observacoes", e.target.value)}
+            placeholder="Pilastras, pedaço menor, acesso, horário, responsável…"
+            className="w-full min-h-[72px] rounded-md border border-[#3A3A3C]/70 bg-[#0A0F09] text-white mt-1 px-3 py-2 text-base focus:outline-none focus:border-[#6FA84A]" />
+        </div>
+      </div>
         <div>
           <Label className="text-white/60 text-xs">Bairro</Label>
           <Input value={form.bairro} onChange={(e) => set("bairro", e.target.value)}
@@ -413,7 +433,10 @@ td:last-child{text-align:right;color:#fff}
                   <span>Umidade: <b className="text-white/85">{d.umidade}</b></span>
                   <span>Sujeira entre placas: <b className="text-white/85">{d.sujeira_placas}</b></span>
                   <span>Ventilação: <b className="text-white/85">{d.ventilacao}</b></span>
-                  <span>Treino infantil: <b className="text-white/85">{d.treino_infantil}</b></span>
+                  <span>Aula infantil: <b className="text-white/85">{d.treino_infantil}</b></span>
+                  <span>Última higienização: <b className="text-white/85">{d.ultima_higienizacao || "—"}</b></span>
+                  <span>Frestas/emendas/bordas: <b className="text-white/85">{d.frestas_emendas_bordas || "—"}</b></span>
+                  {d.observacoes && <span className="col-span-2 sm:col-span-3">Observações: <b className="text-white/85">{d.observacoes}</b></span>}
                   <span>Preço/visita: <b className="text-white/85">{brl(d.preco_visita)}</b></span>
                   <span>Visitas: <b className="text-white/85">{d.visitas_semana}x/semana</b></span>
                 </div>
