@@ -308,16 +308,6 @@ td:last-child{text-align:right;color:#fff}
             className="w-full min-h-[72px] rounded-md border border-[#3A3A3C]/70 bg-[#0A0F09] text-white mt-1 px-3 py-2 text-base focus:outline-none focus:border-[#6FA84A]" />
         </div>
       </div>
-        <div>
-          <Label className="text-white/60 text-xs">Bairro</Label>
-          <Input value={form.bairro} onChange={(e) => set("bairro", e.target.value)}
-            className="bg-[#0A0F09] border-[#3A3A3C]/70 text-white mt-1" />
-        </div>
-        <Sel label="Odor" k="odor" options={Object.keys(ODOR)} />
-        <Sel label="Umidade" k="umidade" options={["Sim", "Não"]} />
-        <Sel label="Ventilação" k="ventilacao" options={Object.keys(VENT)} />
-      </div>
-
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
         <div className="border border-[#3A3A3C]/50 rounded-lg p-4 text-center">
           <p className="text-white/50 text-xs uppercase tracking-wide">Score de risco</p>
