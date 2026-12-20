@@ -404,7 +404,7 @@ export default function Campo() {
   return (
     <div className="min-h-screen text-[#14261A]" style={{ background: "radial-gradient(60rem 34rem at 85% -10%, rgba(111,168,74,.30), transparent 60%), radial-gradient(48rem 30rem at -10% 110%, rgba(77,124,51,.20), transparent 60%), linear-gradient(180deg,#F4F9F1 0%,#EAF3E6 55%,#E2EFE0 100%)", fontFamily: "'Archivo',system-ui,sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@1,600&display=swap');
-        @media print { .no-print{display:none!important} body{background:#fff!important} .print-area{box-shadow:none!important;border:none!important;background:#fff!important} }`}</style>
+        @page { size: A4; margin: 14mm; } @media print { .no-print{display:none!important} body{background:#fff!important} .print-area{box-shadow:none!important;border:none!important;background:#fff!important;padding:0!important} .print-area figure,.print-area .evitar-quebra{break-inside:avoid} .print-area img{max-height:82mm} }`}</style>
 
       <header className="no-print sticky top-3 z-20 max-w-3xl mx-3 sm:mx-auto rounded-full bg-white/70 backdrop-blur-xl border border-white shadow-[0_14px_36px_rgba(27,58,31,.14)] px-3 sm:px-5 py-2.5 flex items-center gap-3">
         <Logo size={40} />
@@ -1573,10 +1573,15 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
   }, [zonas, fotos, etapas]);
 
   const seloLink = academia?.slug ? `https://grbiosport.com.br/selo/${academia.slug}` : null;
+  const freqDias = Number(academia?.frequencia_dias) > 0 ? Number(academia.frequencia_dias) : 30;
+  const baseData = ordem.concluida_em || ordem.data_agendada;
+  const proximaData = baseData ? new Date(new Date(baseData).getTime() + freqDias * 86400000) : null;
+  const duracaoSeg = duracaoServicoSeg(ordem, Date.now());
   const whatsTexto = encodeURIComponent(
     `Olá! ${tituloDoc}. ` +
     `A higienização foi concluída pela GR BioSport, com todas as fases conferidas e fotos de antes/depois no relatório.` +
     (duracaoServicoSeg(ordem, Date.now()) !== null ? ` Tempo de serviço: ${fmtDuracao(duracaoServicoSeg(ordem, Date.now()))}.` : "") +
+    (proximaData ? ` Próxima higienização recomendada: ${fmtDataCurta(proximaData.toISOString())}.` : "") +
     (seloLink ? ` Selo de biossegurança verificável: ${seloLink}` : "")
   );
 
@@ -1603,6 +1608,20 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
           {duracaoServicoSeg(ordem, Date.now()) !== null ? <> · <b>tempo de serviço: {fmtDuracao(duracaoServicoSeg(ordem, Date.now()))}</b></> : ""}
         </p>
 
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5 evitar-quebra">
+          {[
+            ["Área higienizada", ordem.metragem_m2 ? `${String(ordem.metragem_m2).replace(".", ",")} m²` : "—"],
+            ["Duração do serviço", duracaoSeg !== null ? fmtDuracao(duracaoSeg) : "—"],
+            ["Tempo de contato", `${Math.round((ordem.contato_minimo_seg || 600) / 60)} min mínimo`],
+            ["Próxima higienização recomendada", proximaData ? fmtDataCurta(proximaData.toISOString()) : "—"],
+          ].map(([rotulo, valor]) => (
+            <div key={rotulo} className="rounded-2xl bg-[#EAF3E6] border border-[#2E7D32]/15 px-3.5 py-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-[#4A6B52]">{rotulo}</p>
+              <p className="font-extrabold text-[#1B3A1F] mt-0.5">{valor}</p>
+            </div>
+          ))}
+        </div>
+
         {(() => { const pano = [...fotos].reverse().find((f) => f.tipo === "panoramica"); return pano?.signed ? (
           <figure className="mt-6">
             <img src={pano.signed} alt="Foto ampla do tatame na chegada" className="w-full aspect-[16/9] object-cover rounded-2xl" />
@@ -1611,9 +1630,9 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
         ) : null; })()}
 
 
-        <h3 className="font-bold mt-6 mb-2">Método aplicado</h3>
-        <ol className="list-decimal ml-5 text-sm text-[#33513A] grid gap-1">
-          {FASES.map((f) => <li key={f.key}>{f.titulo}</li>)}
+        <h3 className="font-bold mt-6 mb-2">Fases concluídas</h3>
+        <ol className="text-sm text-[#33513A] grid sm:grid-cols-2 gap-1.5">
+          {FASES.map((f, i) => <li key={f.key} className="flex items-center gap-2 rounded-xl bg-[#F2F8F0] px-3 py-2"><Check className="w-4 h-4 shrink-0 text-[#2E7D32]" /> {i + 1}. {f.titulo}</li>)}
         </ol>
         <p className="text-sm text-[#4A6B52] mt-2">Paredes/placas e pilastras antes do piso final; frestas, emendas e bordas em todas as fases; retoque nas bordas na conferência.</p>
         {FOTOS_ESSENCIAIS.some((slot) => fotos.some((f) => !f.zona_id && f.tipo === slot.tipo && f.signed)) && (
@@ -1660,7 +1679,21 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
             <p className="text-xs text-[#4A6B52]">Responsável pela academia — conferência do serviço{ordem.concluida_em ? ` em ${fmtData(ordem.concluida_em)}` : ""}.</p>
           </div>
         )}
-        {seloLink && <p className="text-sm mt-5">Selo de biossegurança verificável: <b>{seloLink}</b></p>}
+        {ordem.observacoes && (
+          <div className="mt-6 evitar-quebra">
+            <h3 className="font-bold mb-1.5">Observações</h3>
+            <p className="text-sm text-[#33513A] whitespace-pre-wrap">{ordem.observacoes}</p>
+          </div>
+        )}
+        <div className="mt-8 rounded-2xl bg-[#1B3A1F] text-white p-5 flex flex-wrap items-center gap-5 evitar-quebra">
+          {seloLink && <img src={`https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=12&data=${encodeURIComponent(seloLink)}`} alt="QR Code do selo de biossegurança" className="w-28 h-28 rounded-xl bg-white" />}
+          <div className="min-w-[220px] flex-1">
+            <p className="font-extrabold text-lg">Selo de biossegurança GR BioSport</p>
+            <p className="text-sm text-white/85 mt-1">Aponte a câmera para o QR Code e confira a última higienização{proximaData ? <> · válido até <b>{fmtDataCurta(proximaData.toISOString())}</b></> : ""}.</p>
+            <p className="text-sm mt-2">Próxima higienização recomendada: <b>{proximaData ? fmtDataCurta(proximaData.toISOString()) : "a agendar"}</b> (a cada {freqDias} dias).</p>
+            {seloLink && <p className="text-xs text-white/70 mt-2 break-all">{seloLink}</p>}
+          </div>
+        </div>
       </article>
     </section>
   );
