@@ -723,12 +723,19 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
           <div className="mt-5 rounded-2xl border border-[#2E7D32]/25 bg-white/70 p-4">
             <p className="font-bold">1 · Foto ampla da chegada</p>
             <p className="text-sm text-[#4A6B52] mt-1">{fundoMapa ? "A foto é o fundo do mapa, com a grade de quadrantes por cima. Troque se ficou torta ou cortada." : "De um canto, pegando o tatame inteiro. Ela vira o fundo do mapa, com a grade de quadrantes por cima."}</p>
-            <label className={`${fundoMapa ? btnClaro : btnVerde} mt-3 cursor-pointer ${busy ? "opacity-40 pointer-events-none" : ""}`}>
-              {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}
-              {fundoMapa ? "Trocar foto ampla" : "Tirar foto ampla do tatame"}
-              <input type="file" accept="image/*" capture="environment" className="hidden" disabled={busy}
-                onChange={(e) => { enviarFotoChegada(e.target.files?.[0]); e.target.value = ""; }} />
-            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
+              <label className={`${fundoMapa ? btnClaro : btnVerde} cursor-pointer ${busy ? "opacity-40 pointer-events-none" : ""}`}>
+                {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}
+                {fundoMapa ? "Trocar foto ampla" : "Tirar foto ampla do tatame"}
+                <input type="file" accept="image/*" capture="environment" className="hidden" disabled={busy}
+                  onChange={(e) => { enviarFotoChegada(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+              <label className={`${btnClaro} cursor-pointer ${busy ? "opacity-40 pointer-events-none" : ""}`}>
+                <Images className="w-5 h-5" /> Anexar da galeria
+                <input type="file" accept="image/*" className="hidden" disabled={busy}
+                  onChange={(e) => { enviarFotoChegada(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+            </div>
             <p className="font-bold mt-5">2 · Largura e comprimento certinhos</p>
             <p className="text-sm text-[#4A6B52] mt-1">Meça com trena laser na primeira visita. A grade se ajusta para zonas de ~3×3 m; o formato em L você acerta em “Editar formato”, desligando onde não há tatame.</p>
             <div className="grid grid-cols-2 gap-3 mt-3">
@@ -948,11 +955,18 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
                   {ativa && (
                     <div className="grid gap-2.5 mt-3">
                       {etapa.foto && (
-                        <label className={`${btnClaro} cursor-pointer`}>
-                          <Camera className="w-5 h-5" /> {busy ? "Enviando foto…" : arquivos[idx] ? `Foto pronta (${fmtKB(arquivos[idx].size)}) — trocar` : "Tirar foto e concluir etapa"}
-                          <input type="file" accept="image/*" capture="environment" className="hidden"
-                            onChange={(e) => { const f = e.target.files?.[0]; if (f) { setArquivos((a) => ({ ...a, [idx]: f })); try { setPreviews((p) => ({ ...p, [idx]: URL.createObjectURL(f) })); } catch {} concluirEtapa(idx, f); } e.target.value = ""; }} />
-                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <label className={`${btnClaro} cursor-pointer`}>
+                            <Camera className="w-5 h-5" /> {busy ? "Enviando foto…" : arquivos[idx] ? `Foto pronta (${fmtKB(arquivos[idx].size)}) — trocar` : "Tirar foto e concluir etapa"}
+                            <input type="file" accept="image/*" capture="environment" className="hidden"
+                              onChange={(e) => { const f = e.target.files?.[0]; if (f) { setArquivos((a) => ({ ...a, [idx]: f })); try { setPreviews((p) => ({ ...p, [idx]: URL.createObjectURL(f) })); } catch {} concluirEtapa(idx, f); } e.target.value = ""; }} />
+                          </label>
+                          <label className={`${btnClaro} cursor-pointer`}>
+                            <Images className="w-5 h-5" /> Anexar da galeria
+                            <input type="file" accept="image/*" className="hidden"
+                              onChange={(e) => { const f = e.target.files?.[0]; if (f) { setArquivos((a) => ({ ...a, [idx]: f })); try { setPreviews((p) => ({ ...p, [idx]: URL.createObjectURL(f) })); } catch {} concluirEtapa(idx, f); } e.target.value = ""; }} />
+                          </label>
+                        </div>
                       )}
                       <button className={btnVerde} disabled={busy || bloqueadaContato || (etapa.foto && !arquivos[idx])} onClick={() => concluirEtapa(idx)}>
                         {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
