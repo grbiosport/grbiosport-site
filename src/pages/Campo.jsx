@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import Logo from "@/components/gr/Logo";
 import {
   AlertTriangle, ArrowDown, ArrowLeft, Camera, Check, ChevronRight, ClipboardList, Clock, Images,
-  Loader2, Lock, MapPin, Plus, Printer, Share2, Timer, Trash2,
+  Loader2, Lock, MapPin, Pause, Play, Plus, Printer, Share2, Timer, Trash2,
 } from "lucide-react";
 
 // GR Campo — módulo de campo do operador (MVP).
@@ -34,6 +34,27 @@ const fmtData = (v) => {
 };
 const fmtKB = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const mmss = (seg) => `${String(Math.floor(seg / 60)).padStart(2, "0")}:${String(seg % 60).padStart(2, "0")}`;
+
+// Cronômetro do serviço inteiro: começa na primeira foto (ampla ou de
+// etapa, gravada em iniciada_em), para na assinatura (concluida_em) e
+// desconta as pausas. Não confundir com o cronômetro de contato da zona.
+const duracaoServicoSeg = (o, agoraMs) => {
+  if (!o?.iniciada_em) return null;
+  const inicio = new Date(o.iniciada_em).getTime();
+  const fim = o.concluida_em ? new Date(o.concluida_em).getTime() : agoraMs;
+  let pausa = (o.cronometro_pausa_total_seg || 0) * 1000;
+  if (o.cronometro_pausado_em && !o.concluida_em) pausa += Math.max(0, agoraMs - new Date(o.cronometro_pausado_em).getTime());
+  return Math.max(0, Math.floor((fim - inicio - pausa) / 1000));
+};
+const fmtDuracao = (seg) => {
+  if (seg === null || seg === undefined) return "—";
+  const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), s = seg % 60;
+  return h > 0 ? `${h}h ${String(m).padStart(2, "0")}min` : m > 0 ? `${m}min ${String(s).padStart(2, "0")}s` : `${s}s`;
+};
+const relogioServico = (seg) => {
+  const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), s = seg % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+};
 
 // Compressão no aparelho: máximo 1600px no lado maior, JPEG ~0.82.
 // O original pesado nunca sobe para o Storage.
@@ -219,6 +240,33 @@ export default function Campo() {
   const progresso = zonasAtivas.length ? Math.round((conferidas / zonasAtivas.length) * 100) : 0;
   const pastaAcademia = ordem ? slugify(ordem.academia_nome) : "academia";
 
+  // Primeira foto (ampla ou de etapa) dispara o cronômetro do serviço.
+  const garantirInicioCronometro = useCallback(async (o) => {
+    if (!o || o.iniciada_em || o.status === "concluida") return o;
+    const { data, error } = await supabase.from("ordens_servico")
+      .update({ iniciada_em: new Date().toISOString(), status: "em_andamento" })
+      .eq("id", o.id).is("iniciada_em", null).select().single();
+    if (!error && data) { setOrdem(data); return data; }
+    return o;
+  }, []);
+
+  const pausarRetomarCronometro = async () => {
+    if (!ordem || ordem.status === "concluida" || !ordem.iniciada_em) return;
+    setBusy(true); setErro("");
+    try {
+      const agora = Date.now();
+      const patch = ordem.cronometro_pausado_em
+        ? { cronometro_pausado_em: null, cronometro_pausa_total_seg: (ordem.cronometro_pausa_total_seg || 0) + Math.max(0, Math.floor((agora - new Date(ordem.cronometro_pausado_em).getTime()) / 1000)) }
+        : { cronometro_pausado_em: new Date(agora).toISOString() };
+      const { data, error } = await supabase.from("ordens_servico").update(patch).eq("id", ordem.id).select().single();
+      if (error) throw error;
+      setOrdem(data);
+      setAviso(data.cronometro_pausado_em ? "Cronômetro do serviço pausado. O tempo de contato das zonas não muda." : "Cronômetro do serviço retomado.");
+    } catch (e) { setErro(`Não foi possível ${ordem.cronometro_pausado_em ? "retomar" : "pausar"} o cronômetro: ${e.message || e}`); }
+    finally { setBusy(false); }
+  };
+  const duracaoAtual = ordem ? duracaoServicoSeg(ordem, now) : null;
+
   return (
     <div className="min-h-screen text-[#14261A]" style={{ background: "radial-gradient(60rem 34rem at 85% -10%, rgba(111,168,74,.30), transparent 60%), radial-gradient(48rem 30rem at -10% 110%, rgba(77,124,51,.20), transparent 60%), linear-gradient(180deg,#F4F9F1 0%,#EAF3E6 55%,#E2EFE0 100%)", fontFamily: "'Archivo',system-ui,sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@1,600&display=swap');
@@ -233,12 +281,33 @@ export default function Campo() {
         <Link to="/admin/selos" className="shrink-0 text-sm font-semibold text-[#2E7D32] px-3 py-2 rounded-full bg-[#2E7D32]/10">Painel</Link>
       </header>
 
+      {ordem && !["hoje", "nova", "galeria"].includes(view) && (
+        <div className="no-print sticky top-[76px] z-20 max-w-3xl mx-3 sm:mx-auto mt-2 rounded-full bg-[#1B3A1F] text-white shadow-[0_14px_36px_rgba(27,58,31,.35)] px-4 py-2 flex items-center gap-3" aria-label="Cronômetro do serviço">
+          <Timer className="w-5 h-5 shrink-0 text-emerald-300" />
+          <div className="flex-1 min-w-0 leading-tight">
+            <p className="text-[11px] font-bold tracking-wide text-emerald-200">
+              {ordem.status === "concluida" ? "SERVIÇO CONCLUÍDO EM" : duracaoAtual === null ? "CRONÔMETRO DO SERVIÇO" : ordem.cronometro_pausado_em ? "SERVIÇO PAUSADO" : "SERVIÇO EM ANDAMENTO"}
+            </p>
+            <p className="text-xl font-extrabold tabular-nums leading-none">
+              {duracaoAtual === null ? "começa na primeira foto" : relogioServico(duracaoAtual)}
+            </p>
+          </div>
+          {ordem.status !== "concluida" && duracaoAtual !== null && (
+            <button disabled={busy} onClick={pausarRetomarCronometro}
+              className="shrink-0 min-h-[44px] px-4 rounded-full bg-white/15 hover:bg-white/25 font-bold text-sm flex items-center gap-1.5 disabled:opacity-40 active:scale-95 transition">
+              {ordem.cronometro_pausado_em ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+              {ordem.cronometro_pausado_em ? "Retomar" : "Pausar"}
+            </button>
+          )}
+        </div>
+      )}
+
       <main className="max-w-3xl mx-auto px-4 pt-6 pb-16">
         {erro && <div className="no-print mb-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 text-sm">{erro}</div>}
         {aviso && <div className="no-print mb-4 rounded-2xl bg-[#E7F4E4] border border-[#2E7D32]/30 text-[#1B4D22] px-4 py-3 text-sm">{aviso}</div>}
 
         {view === "hoje" && (
-          <Hoje ordens={ordens} loading={loading} busy={busy}
+          <Hoje ordens={ordens} loading={loading} busy={busy} now={now}
             onNova={() => { setErro(""); setView("nova"); }}
             onGaleria={() => setView("galeria")}
             onAbrir={abrirOrdem}
@@ -279,6 +348,7 @@ export default function Campo() {
               const { data } = await supabase.from("etapas_zona").select("*").eq("zona_id", z.id).order("feita_em");
               setZona(z); setEtapasFeitas(data || []); setView("zona"); salvarNav(ordem.id, z.id, "zona");
             }}
+            onPrimeiraFoto={() => garantirInicioCronometro(ordem)}
             onFechamento={() => setView("fechamento")}
             onRelatorio={() => setView("relatorio")}
             onExcluir={() => { setErro(""); setOrdemExcluir(ordem); }} />
@@ -287,11 +357,12 @@ export default function Campo() {
           <Zona ordem={ordem} zona={zona} etapasFeitas={etapasFeitas} fotosZona={fotosPorZona[zona.id] || {}} now={now} user={user}
             pasta={`${pastaAcademia}/${ordem.id}/${zona.codigo}`}
             busy={busy} setBusy={setBusy} setErro={setErro} setAviso={setAviso}
+            onPrimeiraFoto={() => garantirInicioCronometro(ordem)}
             onVoltar={async () => { await recarregarZonas(ordem.id); setView("mapa"); salvarNav(ordem.id, null, "mapa"); }}
             onAtualizar={async (zNova, feitas) => { setZona(zNova); setEtapasFeitas(feitas); await recarregarZonas(ordem.id); }} />
         )}
         {view === "fechamento" && ordem && (
-          <Fechamento ordem={ordem} pasta={`${pastaAcademia}/${ordem.id}`} busy={busy} setBusy={setBusy} setErro={setErro}
+          <Fechamento ordem={ordem} now={now} pasta={`${pastaAcademia}/${ordem.id}`} busy={busy} setBusy={setBusy} setErro={setErro}
             onVoltar={() => setView("mapa")}
             onConcluida={(o) => { setOrdem(o); setAviso("Ordem concluída. Selo atualizado e relatório pronto para imprimir/enviar."); setView("relatorio"); }} />
         )}
@@ -357,7 +428,7 @@ function ConfirmarExclusao({ ordem, excluindo, onCancelar, onConfirmar }) {
   );
 }
 
-function Hoje({ ordens, loading, busy, onNova, onGaleria, onAbrir, onExcluir }) {
+function Hoje({ ordens, loading, busy, now, onNova, onGaleria, onAbrir, onExcluir }) {
   const hoje = new Date().toDateString();
   const statusLabel = { agendada: "Agendada", em_andamento: "Em andamento", concluida: "Concluída", cancelada: "Cancelada" };
   return (
@@ -384,6 +455,12 @@ function Hoje({ ordens, loading, busy, onNova, onGaleria, onAbrir, onExcluir }) 
                       <span className="inline-flex items-center gap-1"><Clock className="w-4 h-4" />{fmtData(o.data_agendada)}{o.data_agendada && new Date(o.data_agendada).toDateString() === hoje ? " · hoje" : ""}</span>
                       <span>{o.superficie || "Lona/vinil"}{o.metragem_m2 ? ` · ${o.metragem_m2} m²` : ""}</span>
                       <span>Grade {o.colunas}×{o.linhas}</span>
+                      {duracaoServicoSeg(o, now) !== null && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#1B4D22]">
+                          <Timer className="w-4 h-4" />
+                          {o.status === "concluida" ? `serviço em ${fmtDuracao(duracaoServicoSeg(o, now))}` : `${relogioServico(duracaoServicoSeg(o, now))}${o.cronometro_pausado_em ? " · pausado" : ""}`}
+                        </span>
+                      )}
                     </p>
                   </div>
                   <span className={`shrink-0 text-xs font-bold px-2.5 py-1 rounded-full ${o.status === "concluida" ? "bg-[#2E7D32] text-white" : o.status === "em_andamento" ? "bg-amber-100 text-amber-900" : "bg-[#2E7D32]/10 text-[#1B4D22]"}`}>
@@ -540,7 +617,7 @@ function NovaOrdem({ academias, busy, setBusy, setErro, onVoltar, onCriada }) {
   );
 }
 
-function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onOrdemAtualizada, onVoltar, onIniciar, onZona, onFechamento, onRelatorio, onExcluir }) {
+function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, conferidas, busy, setBusy, setErro, setAviso, onRecarregar, onOrdemAtualizada, onVoltar, onIniciar, onZona, onPrimeiraFoto, onFechamento, onRelatorio, onExcluir }) {
   const [editandoFormato, setEditandoFormato] = useState(false);
   const [previewChegada, setPreviewChegada] = useState(null);
   const [largura, setLargura] = useState(ordem.largura_m ? String(ordem.largura_m).replace(".", ",") : "");
@@ -556,6 +633,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
   // Foto ampla da chegada: vira o fundo do mapa, com a grade por cima.
   const enviarFotoChegada = async (file) => {
     if (!file) return;
+    onPrimeiraFoto?.(); // primeira foto dispara o cronômetro do serviço
     setPreviewChegada(URL.createObjectURL(file));
     setBusy(true); setErro("");
     try {
@@ -736,7 +814,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotoChegada, pasta, progresso, 
   );
 }
 
-function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, busy, setBusy, setErro, setAviso, onVoltar, onAtualizar }) {
+function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, busy, setBusy, setErro, setAviso, onPrimeiraFoto, onVoltar, onAtualizar }) {
   const [arquivos, setArquivos] = useState({}); // etapaIdx -> File
   const [tamanhos, setTamanhos] = useState({});
   const [previews, setPreviews] = useState({}); // etapaIdx -> objectURL local imediato
@@ -776,6 +854,7 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
     }
     const file = fileParam || arquivos[idx];
     if (etapa.foto && !file) { setErro(`Etapa “${etapa.titulo}” exige foto. Tire a foto para concluir.`); return; }
+    if (file) onPrimeiraFoto?.(); // primeira foto dispara o cronômetro do serviço
     setBusy(true); setErro(""); setErroLocal("");
     if (file) {
       setStatusFoto("Foto tirada ✓ Enviando e registrando a etapa…");
@@ -902,7 +981,7 @@ function Zona({ ordem, zona, etapasFeitas, fotosZona = {}, now, user, pasta, bus
   );
 }
 
-function Fechamento({ ordem, pasta, busy, setBusy, setErro, onVoltar, onConcluida }) {
+function Fechamento({ ordem, now, pasta, busy, setBusy, setErro, onVoltar, onConcluida }) {
   const [nome, setNome] = useState(ordem.responsavel_nome || "");
   const [cargo, setCargo] = useState(ordem.responsavel_cargo || "");
   const canvasRef = useRef(null);
@@ -941,6 +1020,9 @@ function Fechamento({ ordem, pasta, busy, setBusy, setErro, onVoltar, onConcluid
       const agora = new Date().toISOString();
       const { data, error } = await supabase.from("ordens_servico").update({
         status: "concluida", concluida_em: agora,
+        // Assinatura para o cronômetro: pausa aberta é encerrada aqui.
+        cronometro_pausado_em: null,
+        cronometro_pausa_total_seg: (ordem.cronometro_pausa_total_seg || 0) + (ordem.cronometro_pausado_em ? Math.max(0, Math.floor((Date.now() - new Date(ordem.cronometro_pausado_em).getTime()) / 1000)) : 0),
         responsavel_nome: nome.trim(), responsavel_cargo: cargo.trim() || null, assinatura_url: path,
       }).eq("id", ordem.id).select().single();
       if (error) throw error;
@@ -958,6 +1040,13 @@ function Fechamento({ ordem, pasta, busy, setBusy, setErro, onVoltar, onConcluid
       <button onClick={onVoltar} className="inline-flex items-center gap-1 text-sm font-semibold text-[#2E7D32] mb-4"><ArrowLeft className="w-4 h-4" /> Mapa</button>
       <h2 className="text-2xl font-extrabold tracking-tight mb-1">Fechamento</h2>
       <p className="text-sm text-[#4A6B52] mb-5">Mapa 100% conferido em {ordem.academia_nome}. Responsável assina na tela:</p>
+      {duracaoServicoSeg(ordem, now) !== null && (
+        <div className="rounded-2xl bg-[#1B3A1F] text-white px-4 py-3 mb-5 flex items-center gap-3">
+          <Timer className="w-6 h-6 text-emerald-300 shrink-0" />
+          <p className="text-sm">Tempo de serviço até aqui: <b className="text-lg tabular-nums">{relogioServico(duracaoServicoSeg(ordem, now))}</b>
+            <span className="block text-emerald-200 text-xs">A assinatura para o cronômetro e a duração entra no relatório.</span></p>
+        </div>
+      )}
       <div className="grid gap-4">
         <div><label className={labelCls}>Nome do responsável</label>
           <input className={inputCls} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome de quem acompanhou" /></div>
@@ -1022,6 +1111,7 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
   const whatsTexto = encodeURIComponent(
     `Olá! A higienização de ${ordem.academia_nome} foi concluída pela GR BioSport em ${fmtData(ordem.concluida_em || ordem.data_agendada)}. ` +
     `Todas as ${zonas.length} zonas foram conferidas, com fotos de antes/depois no relatório.` +
+    (duracaoServicoSeg(ordem, Date.now()) !== null ? ` Tempo de serviço: ${fmtDuracao(duracaoServicoSeg(ordem, Date.now()))}.` : "") +
     (seloLink ? ` Selo de biossegurança verificável: ${seloLink}` : "")
   );
   const cols = ordem.colunas || 6;
@@ -1047,6 +1137,7 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
         <p className="text-sm text-[#4A6B52] mt-1">
           Superfície: {ordem.superficie || "Lona/vinil"}{ordem.largura_m && ordem.comprimento_m ? ` · ${String(ordem.largura_m).replace(".", ",")}×${String(ordem.comprimento_m).replace(".", ",")} m` : ""}{ordem.metragem_m2 ? ` · ${ordem.metragem_m2} m²` : ""} · {zonas.length} zonas · tempo de contato mínimo de {Math.round((ordem.contato_minimo_seg || 600) / 60)} min por zona
           {ordem.iniciada_em ? ` · início ${fmtData(ordem.iniciada_em)}` : ""}{ordem.concluida_em ? ` · término ${fmtData(ordem.concluida_em)}` : ""}
+          {duracaoServicoSeg(ordem, Date.now()) !== null ? <> · <b>tempo de serviço: {fmtDuracao(duracaoServicoSeg(ordem, Date.now()))}</b></> : ""}
         </p>
 
         {(() => { const pano = [...fotos].reverse().find((f) => f.tipo === "panoramica"); return pano?.signed ? (
