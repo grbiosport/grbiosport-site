@@ -1110,7 +1110,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
                     );
                   })}
                 </div>
-                <p className="text-sm text-[#33513A] mt-3"><b>Fotos:</b> ampla da quina → 2ª ampla do lado oposto → cantinhos em close → extração/água turva → depois nos mesmos ângulos. Paredes, placas e pilastras antes do piso final.</p>
+                <p className="text-sm text-[#33513A] mt-3"><b>Fotos:</b> ampla da quina → 2ª ampla do lado oposto → cantinhos em close → extração/água turva → depois nos mesmos ângulos. Regra das laterais: aspiração geral primeiro; em tatame com laterais, limpar laterais/placas de parede e pilastras antes do piso final, para a sujeira não cair no tatame limpo. Depois, piso em serpentina do fundo para a entrada e retoque nas bordas no fim.</p>
               </>
             ) : modo === "enxuto" ? (
               <>
@@ -1119,7 +1119,7 @@ function Mapa({ ordem, zonas, fotosPorZona = {}, fotosGerais = [], fotoChegada, 
                 </p>
                 <ol className="text-sm text-[#33513A] mt-2 grid gap-1 list-decimal ml-5">
                   <li><b>Fotos:</b> ampla da quina (celular alto, grande-angular, sem zoom) → 2ª ampla do lado oposto/ligação dos pedaços → cantinhos, frestas, bordas e pilastras em close.</li>
-                  <li><b>Sequência:</b> paredes/placas e pilastras antes do piso final (ou aspiração geral primeiro), depois o piso por fases e retoque nas bordas no fim.</li>
+                  <li><b>Sequência:</b> Regra das laterais: aspiração geral primeiro; em tatame com laterais, limpar laterais/placas de parede e pilastras antes do piso final, para a sujeira não cair no tatame limpo. Depois, piso em serpentina do fundo para a entrada e retoque nas bordas no fim.</li>
                   <li><b>Depois:</b> repita os mesmos ângulos do antes.</li>
                 </ol>
                 <div className="flex gap-2 mt-4 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="Fases do serviço">
@@ -1634,7 +1634,7 @@ function Relatorio({ ordem, zonas, academias, onVoltar, setErro }) {
         <ol className="text-sm text-[#33513A] grid sm:grid-cols-2 gap-1.5">
           {FASES.map((f, i) => <li key={f.key} className="flex items-center gap-2 rounded-xl bg-[#F2F8F0] px-3 py-2"><Check className="w-4 h-4 shrink-0 text-[#2E7D32]" /> {i + 1}. {f.titulo}</li>)}
         </ol>
-        <p className="text-sm text-[#4A6B52] mt-2">Paredes/placas e pilastras antes do piso final; frestas, emendas e bordas em todas as fases; retoque nas bordas na conferência.</p>
+        <p className="text-sm text-[#4A6B52] mt-2">Regra das laterais: aspiração geral primeiro; em tatame com laterais, limpar laterais/placas de parede e pilastras antes do piso final, para a sujeira não cair no tatame limpo. Depois, piso em serpentina do fundo para a entrada e retoque nas bordas no fim. Frestas, emendas e bordas em todas as fases.</p>
         {FOTOS_ESSENCIAIS.some((slot) => fotos.some((f) => !f.zona_id && f.tipo === slot.tipo && f.signed)) && (
           <>
             <h3 className="font-bold mt-6 mb-3">Fotos do serviço</h3>
